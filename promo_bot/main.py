@@ -223,6 +223,10 @@ def rodar(cfg, posts_por_canal, est, driver, log=print, notificar=lambda m: None
     for f in (est.d.get("fila") or []):
         if not max_idade or agora - f.get("t", agora) <= max_idade:
             itens.append((f["canal"], f["id"], f["txt"], f.get("t", agora)))
+    # 28/11: retry vencido (mais velho que 2x max_idade) nunca mais era tentado nem apagado: a lista crescia
+    # para sempre no estado.json (149 itens de ate 85h). Agora sai da lista.
+    if max_idade and est.d.get("retry"):
+        est.d["retry"] = [f for f in est.d["retry"] if agora - f.get("t", agora) <= max_idade * 2]
     for f in (est.d.get("retry") or []):          # promocoes que falharam por motivo passageiro e voltam para nova tentativa
         if agora >= f.get("quando", 0) and (not max_idade or agora - f.get("t", agora) <= max_idade * 2):
             itens.append((f["canal"], f["id"], f["txt"], f.get("t", agora)))
