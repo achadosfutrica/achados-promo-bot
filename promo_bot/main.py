@@ -221,8 +221,11 @@ def rodar(cfg, posts_por_canal, est, driver, log=print, notificar=lambda m: None
     itens = []
     max_idade = lim.get("max_idade_min", 90) * 60
     for f in (est.d.get("fila") or []):
-        if not max_idade or agora - f.get("t", agora) <= max_idade:
+        lim_f = idade_max_min(cfg, f["canal"]) * 60 if max_idade else 0
+        if not lim_f or agora - f.get("t", agora) <= lim_f:
             itens.append((f["canal"], f["id"], f["txt"], f.get("t", agora)))
+        elif modo != "dry" and not est.ja_fez("%s:%s" % (f["canal"], f["id"])):
+            est.marcar("%s:%s" % (f["canal"], f["id"]), "pulado:atrasado na fila")   # 29/11: aparece no resumo
     # 28/11: retry vencido (mais velho que 2x max_idade) nunca mais era tentado nem apagado: a lista crescia
     # para sempre no estado.json (149 itens de ate 85h). Agora sai da lista.
     if max_idade and est.d.get("retry"):
@@ -252,6 +255,7 @@ def rodar(cfg, posts_por_canal, est, driver, log=print, notificar=lambda m: None
             conta(fazer(canal, pid, txt))            # pulado / esgotado (não usa o bot)
             continue
         if ic.get("ligada", True):
+            info = dict(info or {}, _canal=canal)
             n, det = inteligencia.nota(limpo, info, perfil, cfg)
         else:
             n, det = 0, "inteligencia desligada"
@@ -277,7 +281,8 @@ def rodar(cfg, posts_por_canal, est, driver, log=print, notificar=lambda m: None
         if estourou and not avisou_tempo:
             avisou_tempo = True
             log("ciclo passou de %d min: o resto fica na fila e a proxima leitura dos canais vem agora" % (orcamento // 60))
-        if cheio or estourou or (max_canal and por_canal.get(canal, 0) >= max_canal):
+        prio = canal in (cfg.get("canais_prioridade") or {})       # 29/11: pincei nao fica preso no limite por canal
+        if cheio or estourou or (max_canal and not prio and por_canal.get(canal, 0) >= max_canal):
             fila.append({"canal": canal, "id": pid, "txt": txt, "t": t})
             continue
         if ic.get("ligada", True):
@@ -360,7 +365,7 @@ def _ler_canais(client, cfg, est, log):
             log("canal %s: primeira leitura (base id=%s)" % (canal, base))
         else:
             todos = client.loop.run_until_complete(_buscar(client, canal, ultimo, 100, com_data=True))
-            out[canal] = recentes_apenas(todos, cfg["limites"].get("max_idade_min", 90), est, canal, log)
+            out[canal] = recentes_apenas(todos, idade_max_min(cfg, canal), est, canal, log)
     return out
 
 
@@ -416,6 +421,15 @@ def _verificar_cadastros_canais(posts_por_canal, est, log):
             est.marcar(chave, "cad_verificado")
 
 
+def idade_max_min(cfg, canal):
+    """29/11: canais prioritários (ex.: pincei) esperam mais antes de serem descartados (robô parado / fila cheia)."""
+    lim = cfg.get("limites") or {}
+    base = lim.get("max_idade_min", 90)
+    if canal in (cfg.get("canais_prioridade") or {}):
+        return max(base, lim.get("max_idade_prioridade_min", 240))
+    return base
+
+
 def recentes_apenas(msgs, max_idade_min, est, canal, log, agora=None):
     """Posts velhos (ex.: o robô ficou parado) NÃO são postados: só avançam o ponteiro."""
     agora = agora or time.time()
@@ -423,6 +437,9 @@ def recentes_apenas(msgs, max_idade_min, est, canal, log, agora=None):
     for pid, txt, quando in msgs:
         if max_idade_min and quando and agora - quando > max_idade_min * 60:
             est.set_ultimo(canal, pid)
+            chave = "%s:%s" % (canal, pid)
+            if not est.ja_fez(chave):          # 29/11: nao some em silencio, aparece no resumo diario
+                est.marcar(chave, "pulado:atrasado (mais de %d min)" % max_idade_min)
             continue
         out.append((pid, txt, quando))
     if len(out) < len(msgs):
