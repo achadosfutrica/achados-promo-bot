@@ -151,4 +151,8 @@ def nota(texto, info, perfil, cfg):
     if b:
         total += b
         det.append("loja +%s" % b)
+    bc = (cfg.get("canais_prioridade") or {}).get(info.get("_canal"))   # 29/11: canal prioritário sobe na fila
+    if bc:
+        total += float(bc)
+        det.append("canal +%s" % bc)
     return round(total, 1), ", ".join(det)
