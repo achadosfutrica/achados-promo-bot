@@ -105,14 +105,29 @@ public class Main extends Activity {
                 cm.setPrimaryClip(ClipData.newPlainText("link", link));
             }
             Uri uri = FileProvider.getUriForFile(this, "br.com.achadosfutrica.stories.files", f);
-            Intent i = new Intent("com.instagram.share.ADD_TO_STORY");
-            i.setDataAndType(uri, "image/png");
-            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            i.setPackage(IG);
-            if (fb != null && !fb.isEmpty()) i.putExtra("source_application", fb);
-            if (link != null && !link.isEmpty()) i.putExtra("content_url", link);
             grantUriPermission(IG, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(i);
+            boolean foi = false;
+            // 1) a mesma tela que o "Compartilhar -> Instagram -> Stories" abre (não precisa de código da Meta)
+            try {
+                Intent s1 = new Intent(Intent.ACTION_SEND);
+                s1.setType("image/png");
+                s1.putExtra(Intent.EXTRA_STREAM, uri);
+                s1.setClipData(ClipData.newRawUri("arte", uri));
+                s1.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                s1.setClassName(IG, "com.instagram.share.handleractivity.StoryShareHandlerActivity");
+                startActivity(s1);
+                foi = true;
+            } catch (Exception ignored) { }
+            // 2) caminho oficial do Instagram (ADD_TO_STORY)
+            if (!foi) {
+                Intent i = new Intent("com.instagram.share.ADD_TO_STORY");
+                i.setDataAndType(uri, "image/png");
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                i.setPackage(IG);
+                if (fb != null && !fb.isEmpty()) i.putExtra("source_application", fb);
+                if (link != null && !link.isEmpty()) i.putExtra("content_url", link);
+                startActivity(i);
+            }
             aviso("Link copiado ✅  Figurinha Link → colar");
         } catch (Exception e) {
             aviso("O Instagram não abriu: " + e.getMessage());
