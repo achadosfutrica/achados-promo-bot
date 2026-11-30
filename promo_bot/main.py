@@ -691,10 +691,14 @@ def main():
                 proxima_execucao(log)          # não depende do agendamento do GitHub (que atrasa)
         elif vigia.noite(cfg) and not cfg.get("_manual"):
             intervalo = float((cfg.get("vigia") or {}).get("noite_ciclo_min", 30)) * 60
-            if time.time() - float(est.d.get("ult_ciclo") or 0) < intervalo - 90:
-                log("madrugada: ciclo a cada %d min; ainda nao e hora." % (intervalo / 60))
-            else:
-                ciclo()
+            falta_ciclo = intervalo - (time.time() - float(est.d.get("ult_ciclo") or 0))
+            if falta_ciclo > 90:
+                # 30/11: antes so desistia e saia; o agendamento do GitHub e fixo a cada 30 min e quase
+                # nunca cai na hora exata, entao o robo ficava parado ~1h em vez de ~30 min. Agora
+                # espera aqui mesmo, na mesma execucao, e ja faz o ciclo.
+                log("madrugada: faltam %d min pro proximo ciclo; esperando aqui mesmo." % (falta_ciclo // 60 + 1))
+                dormir(falta_ciclo + 5)
+            ciclo()
             falta = vigia.segundos_para_dia(cfg)
             if cfg["mode"] == "live" and (cfg.get("vigia") or {}).get("ligado") and 0 < falta <= 40 * 60:
                 # perto das 07:00: esta execução espera e já liga o vigia (o agendamento do GitHub atrasa)
