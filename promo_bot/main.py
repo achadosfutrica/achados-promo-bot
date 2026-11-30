@@ -148,7 +148,9 @@ def processar_post(post_id, canal, texto, cfg, est, driver, modo, log, notificar
         awin_instavel = "AWIN INSTAVEL" in msg_e
         # AWIN INSTAVEL: instabilidade da rede de afiliados (nao e bug nosso) - repetir na hora so
         # gasta credito de novo pro mesmo resultado, entao tratamos como definitiva (1 tentativa so)
-        definitiva = awin_instavel or bool(re.search(r"VALOR NAO|cupom desconhecido|recusei clicar|nao tem foto|FloodWait", msg_e))
+        # 30/11: 'erro inesperado' em 4 dos 7 bots ao mesmo tempo -> as promocoes eram perdidas na 1a tentativa.
+        # Agora o bot que deu erro sai do rodizio e a promocao volta para a fila (outro bot, ate 3 tentativas).
+        definitiva = bool(re.search(r"VALOR NAO|cupom desconhecido|recusei clicar|nao tem foto|FloodWait", msg_e))
         tents = est.d.setdefault("tentativas", {})
         if len(tents) > 400:
             tents.clear()
@@ -699,6 +701,9 @@ def main():
                 log("madrugada: faltam %d min pro proximo ciclo; esperando aqui mesmo." % (falta_ciclo // 60 + 1))
                 dormir(falta_ciclo + 5)
             ciclo()
+            # 30/11: nao depende so do agendamento do GitHub (que atrasa/pula sob carga) -- pede a
+            # propria proxima execucao direto pela API, como ja acontece de dia e perto das 07:00.
+            proxima_execucao(log)
             falta = vigia.segundos_para_dia(cfg)
             if cfg["mode"] == "live" and (cfg.get("vigia") or {}).get("ligado") and 0 < falta <= 40 * 60:
                 # perto das 07:00: esta execução espera e já liga o vigia (o agendamento do GitHub atrasa)
