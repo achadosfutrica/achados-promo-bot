@@ -701,6 +701,9 @@ def main():
                 log("madrugada: faltam %d min pro proximo ciclo; esperando aqui mesmo." % (falta_ciclo // 60 + 1))
                 dormir(falta_ciclo + 5)
             ciclo()
+            # 30/11: nao depende so do agendamento do GitHub (que atrasa/pula sob carga) -- pede a
+            # propria proxima execucao direto pela API, como ja acontece de dia e perto das 07:00.
+            proxima_execucao(log)
             falta = vigia.segundos_para_dia(cfg)
             if cfg["mode"] == "live" and (cfg.get("vigia") or {}).get("ligado") and 0 < falta <= 40 * 60:
                 # perto das 07:00: esta execução espera e já liga o vigia (o agendamento do GitHub atrasa)
