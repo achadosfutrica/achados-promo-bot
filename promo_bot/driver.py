@@ -141,7 +141,7 @@ _SINAL_DESC = re.compile(
     r"resgat\w*\s+(?:o\s+)?cupom|aplique\s+o\s+cupom|cupom\s+(?:na|no|do|da)\s+(?:pagina|app|site|anuncio)|"
     r"desconto\s+(?:na|ao|no)\s+(?:finaliza\w*|checkout|carrinho|pagamento)|(?:ao|na)\s+finalizar|no\s+checkout|"
     r"cai\s+no\s+carrinho|desconto\s+(?:extra\s+)?(?:na|ao)\s+finalizacao")
-_PISO_SINAL_SEM_VALOR, _TETO_V2, _FOLGA_CUPOM = 0.70, 1.05, 0.94
+_PISO_SINAL_SEM_VALOR, _TETO_V2, _FOLGA_CUPOM = 0.70, 1.05, 0.90
 
 
 def codigo_solto(texto):
