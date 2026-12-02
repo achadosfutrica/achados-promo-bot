@@ -138,6 +138,12 @@ def processar_post(post_id, canal, texto, cfg, est, driver, modo, log, notificar
         res, det = driver.gerar(link, preco_txt, info["cupom"], extra, modo=modo, loja=info["loja"], dados=dados)
         if res in ("gerado", "duplicado") and modo == "live":
             est.d["postados"] = repetidos.limpar_historico((est.d.get("postados") or []) + [reg])
+        if res == "gerado" and modo == "live":
+            # guarda este link como "link de destrave": e um link que o Divulgador aceitou de verdade
+            # agora mesmo, entao serve para tirar qualquer bot de um loop de erro travado mais tarde
+            # (manda esse MESMO link de novo -> o Divulgador reconhece "ja foi gerado" e so cancela,
+            # nunca publica de novo) sem precisar de nenhum passo manual. Ver ConvTelethon.destravar_forcado.
+            est.d["link_destravar"] = link
     except Exception as e:  # Falha, TimeoutError, limite do Telegram etc.
         log("  FALHA %s: %r" % (chave, e))
         try:
@@ -631,7 +637,12 @@ def main():
                 if not bots:
                     bots = [cfg["bot_divulgador"]]
                 log("bots do Divulgador (rodizio): %s" % ", ".join("@" + x for x in bots))
-                convs = [ConvTelethon(client, x) for x in bots]
+                # link_destravar: um link ja aceito pelo Divulgador em algum ciclo anterior (guardado no
+                # estado). Serve so para tirar um bot de um loop de erro quando o /cancelar normal nao
+                # resolve (ver ConvTelethon.zerar/destravar_forcado). Sem esse link ainda (primeira vez
+                # que o robo roda, por exemplo), o comportamento continua exatamente igual a antes.
+                link_destravar = est.d.get("link_destravar")
+                convs = [ConvTelethon(client, x, link_destravar=link_destravar) for x in bots]
                 _conv["c"] = convs[0] if len(convs) == 1 else MultiConv(convs)
             return _conv["c"]
 

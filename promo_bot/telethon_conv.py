@@ -29,9 +29,13 @@ def _tela(msg):
 class ConvTelethon:
     """Versão síncrona sobre o loop do Telethon (simples de testar e de ler)."""
 
-    def __init__(self, client, bot_user, timeout=90, intervalo=1.5, timeout_link=150):
+    def __init__(self, client, bot_user, timeout=90, intervalo=1.5, timeout_link=150, link_destravar=None):
         self.c, self.bot, self.timeout, self.intervalo = client, bot_user, timeout, intervalo
         self.timeout_link = timeout_link
+        # link de um produto JA PUBLICADO antes (sempre dá "já foi gerado" / cai na tela de revisão):
+        # serve só para forçar o bot a sair de um loop de erro que não responde nem a /cancelar.
+        # Quem fornece/atualiza esse link é o main.py (o próprio robô vai se mantendo com um link valido).
+        self.link_destravar = link_destravar
         self.loop = client.loop
         self._ultima = None
         self.log = lambda s: None            # o Driver troca por log de verdade
@@ -290,9 +294,49 @@ class ConvTelethon:
                 _, antes = await self._assinatura()
             return ok
         try:
-            return self._run(f())
+            ok = self._run(f())
         except Exception:  # noqa
+            ok = False
+        if not ok and self.link_destravar:
+            # último recurso: destravar_forcado já manda o link e fecha a tela sozinho (cancelar_tudo
+            # dentro dele já confirma "Sim" se for preciso); não manda /cancelar de novo depois - um bot
+            # que ignora /cancelar ENQUANTO está preso no loop de erro continuaria ignorando um novo
+            # /cancelar de verificação, mesmo já destravado.
+            try:
+                ok = self.destravar_forcado()
+            except Exception:  # noqa
+                ok = False
+        return ok
+
+    def destravar_forcado(self, timeout=None):
+        """Último recurso, chamado só quando zerar() não conseguiu limpar a fila do jeito normal (o bot
+        ficou preso sozinho num loop de erro - ex.: 'Buscando dados do produto... / Ocorreu um erro
+        inesperado' se repetindo - e nem responde ao /cancelar). Manda self.link_destravar: um link de
+        produto JÁ GERADO antes, que o Divulgador sempre reconhece como duplicado (ou, na pior das
+        hipóteses, abre a tela de revisão de novo) - nunca cria uma promoção nova. Isso tira o bot do
+        loop e ele volta a responder; aí fecha a tela com cancelar_tudo() como sempre.
+        Retorna True se mandou o link e tentou fechar a tela; False se não tinha link configurado ou o
+        bot nem respondeu a isso (nesse caso é mesmo um erro do servidor do Divulgador, nao da fila)."""
+        if not self.link_destravar:
             return False
+        timeout = timeout or self.timeout
+        try:
+            self.log("  zerar nao limpou a fila: mando o link de destrave (%s) para tirar o bot do loop" % self.link_destravar)
+        except Exception:  # noqa
+            pass
+        try:
+            self.enviar(self.link_destravar, timeout=timeout)
+        except TimeoutError:
+            try:
+                self.log("  destrave: o bot nem respondeu ao link de destrave em %ss (parece erro do servidor do Divulgador, nao da fila)" % timeout)
+            except Exception:  # noqa
+                pass
+            return False
+        try:
+            self.cancelar_tudo()
+        except Exception:  # noqa
+            pass
+        return True
 
     def limpar(self):
         """Antes de cada produto: se ficou uma pergunta aberta (ex.: 'Deseja gerar novamente?'), fecha."""
