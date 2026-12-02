@@ -105,6 +105,12 @@ def processar_post(post_id, canal, texto, cfg, est, driver, modo, log, notificar
     if info["cupom"] and not T.cupom_vale(p, det_cupom):
         log("  cupom %s NAO usado: compra minima R$ %s e o produto custa R$ %s" % (info["cupom"], det_cupom.get("minimo"), preco_txt))
         info["cupom"] = None
+    cupom_fixo = (cfg.get("cupom_fixo_por_loja") or {}).get(info["loja"])
+    if info["cupom"] and cupom_fixo and info["cupom"] != cupom_fixo:
+        # cupom nominal (tem o nome do canal/grupo que postou, ex.: PINCEI10, ACHADOS15) -
+        # a loja da o mesmo desconto pra qualquer nominal, entao sempre troca pelo nosso
+        log("  cupom %s -> %s (nominal da loja %s, sempre vira o nosso)" % (info["cupom"], cupom_fixo, info["loja"]))
+        info["cupom"] = cupom_fixo
     log("  %s -> %s loja=%s preco=%s cupom=%s" % (chave, link, info["loja"], preco_txt, info["cupom"]))
     if modo == "dry":
         return "dry"          # dry NUNCA consome o post: o modo live ainda poderá processá-lo
