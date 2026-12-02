@@ -47,6 +47,11 @@ def processar_post(post_id, canal, texto, cfg, est, driver, modo, log, notificar
         r = avisar_esgotado(chave, canal, texto, cfg, est, modo, log, avisar_robo)
         if r:
             return r
+    if T.tem_sinal_esgotado_no_post(texto):
+        log("  pulado %s (o proprio post ja avisa esgotado/encerrado/expirado)" % chave)
+        if modo != "dry":
+            est.marcar(chave, "pulado:esgotado no post")
+        return "pulado"
     limpo = T.limpar(texto, cfg)
     cfg_f = cfg
     if canal in (cfg.get("sacola_liberada_canais") or []):       # ex.: Pincei usa 🛍️ em todo post
@@ -56,6 +61,12 @@ def processar_post(post_id, canal, texto, cfg, est, driver, modo, log, notificar
         log("  pulado %s (%s)" % (chave, motivo))
         if modo != "dry":
             est.marcar(chave, "pulado:" + motivo)
+        return "pulado"
+    cupom_code = (info.get("cupom") or "").upper()
+    if cupom_code and est.ja_fez("esg:" + cupom_code):
+        log("  pulado %s (cupom %s ja avisado como esgotado antes)" % (chave, cupom_code))
+        if modo != "dry":
+            est.marcar(chave, "pulado:cupom esgotado antes")
         return "pulado"
 
     cent = cfg["preco"]["centavos_quando_inteiro"]

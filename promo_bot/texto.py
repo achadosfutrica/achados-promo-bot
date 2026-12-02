@@ -198,6 +198,18 @@ _NAO_CODIGO = {
 }
 
 
+_ESGOTADO_AGORA_RE = re.compile(
+    r"\besgotad\w*\b|\besgotou\b|\bacabou\b|\bacabaram\b|\bencerrad\w*\b|\bencerrou\b|\bexpirou\b|\bexpirad\w*\b|"
+    r"\bfoi desativad\w*|\bnao (?:esta|ta) mais (?:disponivel|funcionando|valend\w*)|\bpromo(?:cao)? (?:ja )?(?:encerrada|finalizada)"
+)
+
+
+def tem_sinal_esgotado_no_post(texto):
+    """True se o PROPRIO post (mesmo com preco) ja avisa que esgotou/encerrou/expirou - nao gerar promocao disso.
+    Nao usa esgotar/esgotando (futuro/em andamento: "corre que pode esgotar" e so urgencia normal, ainda vale)."""
+    return bool(_ESGOTADO_AGORA_RE.search(norm(texto or "")))
+
+
 def cupons_esgotados(texto):
     """Se o post é um aviso de 'cupom esgotado/acabou', devolve os códigos citados; senão []."""
     t = texto or ""
