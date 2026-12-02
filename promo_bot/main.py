@@ -107,10 +107,13 @@ def processar_post(post_id, canal, texto, cfg, est, driver, modo, log, notificar
         info["cupom"] = None
     cupom_fixo = (cfg.get("cupom_fixo_por_loja") or {}).get(info["loja"])
     if info["cupom"] and cupom_fixo and info["cupom"] != cupom_fixo:
-        # cupom nominal (tem o nome do canal/grupo que postou, ex.: PINCEI10, ACHADOS15) -
-        # a loja da o mesmo desconto pra qualquer nominal, entao sempre troca pelo nosso
-        log("  cupom %s -> %s (nominal da loja %s, sempre vira o nosso)" % (info["cupom"], cupom_fixo, info["loja"]))
-        info["cupom"] = cupom_fixo
+        apelidos = {canal} | set((cfg.get("apelidos_cupom_canal") or {}).get(canal, []))
+        if T.cupom_eh_nominal(info["cupom"], apelidos):
+            # cupom NOMINAL (tem o nome/apelido do canal que postou dentro do codigo, ex.: PINCEI10) -
+            # a loja da o mesmo desconto pra qualquer nominal, entao sempre troca pelo nosso.
+            # cupom generico da propria loja (25JBL, PARCEIRONETS, LIKE10...) NAO entra aqui - 02/12
+            log("  cupom %s -> %s (nominal do canal %s, sempre vira o nosso)" % (info["cupom"], cupom_fixo, canal))
+            info["cupom"] = cupom_fixo
     log("  %s -> %s loja=%s preco=%s cupom=%s" % (chave, link, info["loja"], preco_txt, info["cupom"]))
     if modo == "dry":
         return "dry"          # dry NUNCA consome o post: o modo live ainda poderá processá-lo

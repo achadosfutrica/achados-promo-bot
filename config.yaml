@@ -86,10 +86,17 @@ avisar_esgotado: true
 # precisa dos secrets DI_EMAIL e DI_SENHA no GitHub (sem eles, só pula esta parte)
 cupons_no_divulgador: true
 
-# cupom nominal (tem o nome do canal/grupo que postou, ex.: PINCEI10, ACHADOS15): nessas lojas o desconto
-# e o mesmo pra qualquer nominal, entao sempre troca pelo cupom nominal nosso antes de gerar a promocao - 02/12
+# cupom nominal (o CODIGO tem o nome/apelido do canal que postou, ex.: PINCEI10, ACHADOS15) - so esses
+# trocam pelo cupom_fixo_por_loja. Cupom generico da loja (25JBL, PARCEIRONETS, LIKE10, ADIDAS10,
+# CASUAL10...) nao e nominal e fica como esta - 02/12.
 cupom_fixo_por_loja:
   netshoes: "ACHADOSFUTRICA"
+
+# apelido/abreviacao do canal que pode aparecer no cupom nominal (alem do proprio nome do canal, que ja
+# conta sozinho). Ex.: apromodaluh/promosdaluh podem usar "LUH" no cupom.
+apelidos_cupom_canal:
+  apromodaluh: [luh, daluh]
+  promosdaluh: [luh, daluh]
 
 # Mercado Livre: põe "📌 Vendido por Loja ..." na informação extra
 ml_vendedor_extra: true
