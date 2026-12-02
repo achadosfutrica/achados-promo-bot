@@ -65,12 +65,16 @@ bot_divulgador: "divulgadorinteligente2bot"
 # (uma promocao inteira em cada bot) e, se um bot demorar a responder, o robo pula para o proximo na hora.
 # Nao inclua o @di48291bot: ele e o seu, para gerar a mao.
 bots_divulgador:
+  - divulgadorinteligente2bot
+  - divulgadorinteligente3bot
+  - divulgadorinteligentebot
   - di27185bot          # 27/11: 4 bots novos (Black Friday)
   - di73604bot
   - di15827bot
   - di90463bot
-# 02/12: removidos divulgadorinteligentebot, divulgadorinteligente2bot e divulgadorinteligente3bot
-# (erro real de servidor do Divulgador, confirmado em teste manual; ficam fora do rodizio)
+# 02/12: revertida a remocao de divulgadorinteligentebot/2bot/3bot feita mais cedo hoje - nao havia erro
+# exclusivo deles; o log de 03h22 mostra os 7 bots travando igual no /cancelar (instabilidade do
+# Divulgador, nao destes 3 bots). Erro de diagnostico, corrigido.
 # 27/11 13h45: reinicio para o workflow novo (alerta de cadastro ligado)
 
 # robô de cupons que recebe o aviso "/cupomacabou CODIGO" quando um canal avisa que o cupom esgotou
