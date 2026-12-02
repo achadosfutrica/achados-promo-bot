@@ -47,6 +47,11 @@ def processar_post(post_id, canal, texto, cfg, est, driver, modo, log, notificar
         r = avisar_esgotado(chave, canal, texto, cfg, est, modo, log, avisar_robo)
         if r:
             return r
+    if T.tem_sinal_esgotado_no_post(texto):
+        log("  pulado %s (o proprio post ja avisa esgotado/encerrado/expirado)" % chave)
+        if modo != "dry":
+            est.marcar(chave, "pulado:esgotado no post")
+        return "pulado"
     limpo = T.limpar(texto, cfg)
     cfg_f = cfg
     if canal in (cfg.get("sacola_liberada_canais") or []):       # ex.: Pincei usa 🛍️ em todo post
@@ -56,6 +61,12 @@ def processar_post(post_id, canal, texto, cfg, est, driver, modo, log, notificar
         log("  pulado %s (%s)" % (chave, motivo))
         if modo != "dry":
             est.marcar(chave, "pulado:" + motivo)
+        return "pulado"
+    cupom_code = (info.get("cupom") or "").upper()
+    if cupom_code and est.ja_fez("esg:" + cupom_code):
+        log("  pulado %s (cupom %s ja avisado como esgotado antes)" % (chave, cupom_code))
+        if modo != "dry":
+            est.marcar(chave, "pulado:cupom esgotado antes")
         return "pulado"
 
     cent = cfg["preco"]["centavos_quando_inteiro"]
@@ -94,6 +105,12 @@ def processar_post(post_id, canal, texto, cfg, est, driver, modo, log, notificar
     if info["cupom"] and not T.cupom_vale(p, det_cupom):
         log("  cupom %s NAO usado: compra minima R$ %s e o produto custa R$ %s" % (info["cupom"], det_cupom.get("minimo"), preco_txt))
         info["cupom"] = None
+    cupom_fixo = (cfg.get("cupom_fixo_por_loja") or {}).get(info["loja"])
+    if info["cupom"] and cupom_fixo and info["cupom"] != cupom_fixo:
+        # cupom nominal (tem o nome do canal/grupo que postou, ex.: PINCEI10, ACHADOS15) -
+        # a loja da o mesmo desconto pra qualquer nominal, entao sempre troca pelo nosso
+        log("  cupom %s -> %s (nominal da loja %s, sempre vira o nosso)" % (info["cupom"], cupom_fixo, info["loja"]))
+        info["cupom"] = cupom_fixo
     log("  %s -> %s loja=%s preco=%s cupom=%s" % (chave, link, info["loja"], preco_txt, info["cupom"]))
     if modo == "dry":
         return "dry"          # dry NUNCA consome o post: o modo live ainda poderá processá-lo
@@ -156,7 +173,7 @@ def processar_post(post_id, canal, texto, cfg, est, driver, modo, log, notificar
         # gasta credito de novo pro mesmo resultado, entao tratamos como definitiva (1 tentativa so)
         # 30/11: 'erro inesperado' em 4 dos 7 bots ao mesmo tempo -> as promocoes eram perdidas na 1a tentativa.
         # Agora o bot que deu erro sai do rodizio e a promocao volta para a fila (outro bot, ate 3 tentativas).
-        definitiva = bool(re.search(r"VALOR NAO|cupom desconhecido|recusei clicar|nao tem foto|FloodWait", msg_e))
+        definitiva = bool(re.search(r"VALOR NAO|cupom desconhecido|recusei clicar|nao tem foto|FloodWait|PRODUTO ESGOTADO", msg_e))
         tents = est.d.setdefault("tentativas", {})
         if len(tents) > 400:
             tents.clear()

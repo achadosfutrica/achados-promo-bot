@@ -86,6 +86,11 @@ avisar_esgotado: true
 # precisa dos secrets DI_EMAIL e DI_SENHA no GitHub (sem eles, só pula esta parte)
 cupons_no_divulgador: true
 
+# cupom nominal (tem o nome do canal/grupo que postou, ex.: PINCEI10, ACHADOS15): nessas lojas o desconto
+# e o mesmo pra qualquer nominal, entao sempre troca pelo cupom nominal nosso antes de gerar a promocao - 02/12
+cupom_fixo_por_loja:
+  netshoes: "ACHADOSFUTRICA"
+
 # Mercado Livre: põe "📌 Vendido por Loja ..." na informação extra
 ml_vendedor_extra: true
 
