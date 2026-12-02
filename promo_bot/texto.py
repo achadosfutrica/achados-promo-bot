@@ -62,6 +62,21 @@ _LOJAS_NOME = {
 }
 
 
+def cupom_eh_nominal(cupom, apelidos):
+    """True so se o CODIGO do cupom tiver o nome (ou apelido) do canal que postou dentro dele -
+    ex.: PINCEI10 bate com apelido 'pincei', ACHADOS15 com 'achados'. NAO conta cupom generico
+    da propria loja (25JBL, PARCEIRONETS, LIKE10, ADIDAS10, CASUAL10 etc.) - esses nao tem nome
+    de canal nenhum, mesmo parecendo "de alguem". So letras contam (ignora numeros/pontuacao)."""
+    if not cupom:
+        return False
+    letras = re.sub(r"[^a-z]", "", norm(cupom))
+    for ap in (apelidos or []):
+        ap_letras = re.sub(r"[^a-z]", "", norm(ap))
+        if ap_letras and len(ap_letras) >= 3 and ap_letras in letras:
+            return True
+    return False
+
+
 def cupom_vale(preco, det):
     """Cupom com compra mínima: só vale se o produto (antes do desconto) atinge o mínimo.
     O preço do post pode já estar com o cupom, então soma o desconto de volta antes de comparar."""
