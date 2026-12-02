@@ -167,7 +167,7 @@ def processar_post(post_id, canal, texto, cfg, est, driver, modo, log, notificar
         # gasta credito de novo pro mesmo resultado, entao tratamos como definitiva (1 tentativa so)
         # 30/11: 'erro inesperado' em 4 dos 7 bots ao mesmo tempo -> as promocoes eram perdidas na 1a tentativa.
         # Agora o bot que deu erro sai do rodizio e a promocao volta para a fila (outro bot, ate 3 tentativas).
-        definitiva = bool(re.search(r"VALOR NAO|cupom desconhecido|recusei clicar|nao tem foto|FloodWait", msg_e))
+        definitiva = bool(re.search(r"VALOR NAO|cupom desconhecido|recusei clicar|nao tem foto|FloodWait|PRODUTO ESGOTADO", msg_e))
         tents = est.d.setdefault("tentativas", {})
         if len(tents) > 400:
             tents.clear()

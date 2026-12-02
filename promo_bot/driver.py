@@ -441,6 +441,13 @@ class Driver:
                         # instabilidade conhecida da rede de afiliados (ex.: Awin) ao buscar o produto;
                         # nao e erro nosso e repetir na hora so vai dar o mesmo resultado - ver 27/11
                         raise Falha("AWIN INSTAVEL: o Divulgador respondeu 'erro inesperado' ao buscar o produto (loja=%s)" % (loja or "?"))
+                    if tela.tem_texto("produto esgotado", "esgotado", "indisponivel", "indisponível", "fora de estoque",
+                                       "sem estoque", "nao esta mais disponivel", "não está mais disponível",
+                                       "produto nao encontrado", "produto não encontrado", "pagina nao encontrada",
+                                       "página não encontrada", "oferta encerrada", "oferta expirada"):
+                        # o Divulgador buscou a pagina REAL da loja (nao o texto do post) e ela ja avisa que
+                        # esgotou/saiu do ar - isso nao aparece no post, so aparece quando abre o link de verdade
+                        raise Falha("PRODUTO ESGOTADO: a pagina da loja diz que esgotou/saiu do ar (loja=%s): %r" % (loja or "?", tela.texto[:150]))
                     if (not tela.achar("gerar promo") and tela.tem_texto("informe os dados", "nao e de produto", "não é de produto")
                             and not tela.tem_texto("qual a foto", "qual o titulo", "qual o título") and hasattr(self.conv, "esperar")):
                         try:
