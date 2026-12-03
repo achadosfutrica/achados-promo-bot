@@ -424,6 +424,16 @@ class MultiConv:
         return c.limpar()
 
     def zerar(self, espera=90):
+        agora = self._agora()
+        if self.convs and all(self.lento_ate.get(id(c), 0) > agora for c in self.convs):
+            # 02/12: ja sabemos, por falha recente, que TODOS os bots estao lentos agora - nao adianta
+            # esperar de novo um por um (antes gastava ate +4 min so pra redescobrir o que ja sabiamos).
+            # Falha rapido; o retry de ~8 min do main.py tenta de novo, e ate la o cooldown pode acabar.
+            try:
+                self._log("  todos os bots ja estao em cooldown (lentos ha pouco): falho rapido, sem esperar de novo")
+            except Exception:  # noqa
+                pass
+            return False
         outros = [c for c in self._ordem() if c is not self.atual]
         ordem = [self.atual] + outros
         for k, c in enumerate(ordem):
