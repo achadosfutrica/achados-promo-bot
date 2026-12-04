@@ -4,77 +4,153 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.widget.Toast;
 
 import androidx.core.content.FileProvider;
 
-import org.json.JSONObject;
-
-import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLDecoder;
 import java.util.List;
 
 /**
- * Stories Achados: recebe o link do botão "📲 Postar no Stories" do Telegram,
- * copia o link da promoção e abre o Instagram direto no Stories com a arte.
+ * Stories Achados 1.3 (04/12)
+ * Recebe o link do botão "📲 Postar no Stories", copia o link da promoção e abre o
+ * Instagram DIRETO no editor do Stories com a arte.
+ *
+ * Correções da 1.3:
+ *  - "abria só a câmera, sem a arte": a 1.2 caía no ADD_TO_STORY sem código da Meta quando a
+ *    tela de Stories do Instagram tinha outro nome. Agora o app PROCURA no Instagram instalado a
+ *    tela de Stories que aceita imagem (vale para qualquer versão) e manda a arte para ela.
+ *    Se não achar, abre o compartilhar já com a arte — nunca a câmera vazia.
+ *  - "às vezes não abria": download com 3 tentativas, arte guardada no celular por 3 dias
+ *    (tocar de novo abre na hora), um arquivo por arte (não é sobrescrito enquanto o Instagram
+ *    ainda lê) e tipo da imagem certo (JPEG ou PNG).
  */
 public class Main extends Activity {
     static final String BASE = "https://stories-achados.oscarcarvalho47.workers.dev";
     static final String IG = "com.instagram.android";
+    static final String AUTH = "br.com.achadosfutrica.stories.files";
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private boolean foi = false;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        String id = pegarId(getIntent() != null ? getIntent().getData() : null);
-        if (id == null) {
-            aviso("Pronto! Ative \"Abrir links compatíveis\" e depois toque em 📲 Postar no Stories no Telegram.");
-            try {
-                if (Build.VERSION.SDK_INT >= 31) {
-                    startActivity(new Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:" + getPackageName())));
-                } else {
-                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
-                }
-            } catch (Exception ignored) { }
-            finish();
-            return;
+        final String id = pegarId(getIntent() != null ? getIntent().getData() : null);
+        if (id == null) { abrirConfiguracao(); return; }
+        if (!temInstagram()) { aviso("O Instagram não está instalado."); finish(); return; }
+
+        limparAntigos();
+        final File meta = new File(getCacheDir(), "story_" + id + ".txt");   // linha 1: tipo, linha 2: link
+        String[] m = ler(meta).split("\n", 2);
+        if (m.length == 2) {
+            File arte = new File(getCacheDir(), "story_" + id + ext(m[0]));
+            if (arte.length() > 1000) { abrir(arte, m[0], m[1]); return; }    // já baixada: abre na hora
         }
-        final String fid = id;
+        Toast.makeText(this, "Abrindo o Stories…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
-            try {
-                // 1 pedido só: arte + link (cabeçalho x-link)
-                HttpURLConnection c = (HttpURLConnection) new URL(BASE + "/i/" + fid).openConnection();
-                c.setConnectTimeout(6000);
-                c.setReadTimeout(15000);
-                int code = c.getResponseCode();
-                if (code != 200) throw new Exception("HTTP " + code);
-                String link = c.getHeaderField("x-link");
-                link = link == null ? "" : java.net.URLDecoder.decode(link, "UTF-8");
-                String tipo = c.getContentType() != null && c.getContentType().contains("jpeg") ? "image/jpeg" : "image/png";
-                File f = new File(getCacheDir(), tipo.equals("image/jpeg") ? "story.jpg" : "story.png");
-                InputStream in = c.getInputStream();
-                FileOutputStream o = new FileOutputStream(f);
-                byte[] buf = new byte[65536];
-                int n;
-                while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
-                o.close();
-                in.close();
-                final String l = link;
-                runOnUiThread(() -> abrir(f, l, "", tipo));
-            } catch (Exception e) {
-                final String msg = e.getMessage();
-                runOnUiThread(() -> { aviso("Não consegui baixar a arte: " + msg); finish(); });
+            String erro = "";
+            for (int t = 1; t <= 3; t++) {
+                try {
+                    String[] r = baixar(BASE + "/i/" + id, getCacheDir(), "story_" + id);   // {tipo, link, caminho}
+                    escrever(meta, r[0] + "\n" + r[1]);
+                    final File arte = new File(r[2]);
+                    ui.post(() -> abrir(arte, r[0], r[1]));
+                    return;
+                } catch (Exception e) {
+                    erro = String.valueOf(e.getMessage());
+                    try { Thread.sleep(600L * t); } catch (InterruptedException ignored) { }
+                }
             }
+            final String msg = erro;
+            ui.post(() -> { aviso("Não consegui baixar a arte (" + msg + "). Toque de novo."); finish(); });
         }).start();
     }
 
+    // ---------- abrir o Instagram ----------
+    void abrir(File f, String tipo, String link) {
+        if (foi) return;
+        foi = true;
+        if (link != null && !link.isEmpty()) {
+            try {
+                ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("link", link));
+            } catch (Exception ignored) { }
+        }
+        Uri uri;
+        try {
+            uri = FileProvider.getUriForFile(this, AUTH, f);
+        } catch (Exception e) {
+            aviso("Erro na arte: " + e.getMessage()); finish(); return;
+        }
+        grantUriPermission(IG, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+        Intent base = new Intent(Intent.ACTION_SEND);
+        base.setType(tipo);
+        base.putExtra(Intent.EXTRA_STREAM, uri);
+        base.setClipData(ClipData.newRawUri("arte", uri));
+        base.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+        boolean ok = false;
+        // 1) a tela de Stories do Instagram instalado (achada pelo nome, qualquer versão)
+        ActivityInfo story = telaStories(base);
+        if (story != null) {
+            try {
+                Intent i = new Intent(base);
+                i.setClassName(story.packageName, story.name);
+                startActivity(i);
+                ok = true;
+            } catch (Exception ignored) { }
+        }
+        // 2) sem tela de Stories: compartilhar só com o Instagram, já com a arte (nunca câmera vazia)
+        if (!ok) {
+            try {
+                Intent i = new Intent(base);
+                i.setPackage(IG);
+                Intent ch = Intent.createChooser(i, "Escolha Stories");
+                ch.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(ch);
+                ok = true;
+            } catch (Exception ignored) { }
+        }
+        if (ok) aviso(link != null && !link.isEmpty() ? "Link copiado ✅  Figurinha Link → colar" : "Arte enviada ao Stories");
+        else aviso("O Instagram não abriu. Atualize o Instagram e tente de novo.");
+        finish();
+    }
+
+    ActivityInfo telaStories(Intent base) {
+        try {
+            Intent q = new Intent(base);
+            q.setPackage(IG);
+            List<ResolveInfo> l = getPackageManager().queryIntentActivities(q, PackageManager.MATCH_DEFAULT_ONLY);
+            ActivityInfo achou = null;
+            for (ResolveInfo r : l) {
+                String n = r.activityInfo.name.toLowerCase();
+                if (!n.contains("stor")) continue;                       // story / stories
+                if (n.endsWith(".storysharehandleractivity")) return r.activityInfo;   // a de sempre
+                if (achou == null) achou = r.activityInfo;
+            }
+            return achou;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    // ---------- utilidades ----------
     static String pegarId(Uri u) {
         if (u == null) return null;
         List<String> seg = u.getPathSegments();
@@ -82,61 +158,69 @@ public class Main extends Activity {
         if ("achadosstory".equals(u.getScheme())) {
             id = (u.getHost() != null && !u.getHost().isEmpty() && !"s".equals(u.getHost())) ? u.getHost()
                     : (seg.isEmpty() ? null : seg.get(seg.size() - 1));
-        } else if (seg.size() >= 2 && "s".equals(seg.get(0))) {
+        } else if (seg.size() >= 2 && ("s".equals(seg.get(0)) || "m".equals(seg.get(0)))) {
             id = seg.get(1);
         }
         return (id != null && id.matches("[A-Za-z0-9_-]{1,40}")) ? id : null;
     }
 
-    static byte[] baixar(String s) throws Exception {
+    static String ext(String tipo) { return "image/png".equals(tipo) ? ".png" : ".jpg"; }
+
+    /** baixa num temporário e renomeia no fim: nunca fica arquivo pela metade. Devolve {tipo, link, caminho}. */
+    static String[] baixar(String s, File dir, String nome) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(s).openConnection();
-        c.setConnectTimeout(8000);
-        c.setReadTimeout(20000);
+        c.setConnectTimeout(5000);
+        c.setReadTimeout(12000);
         int code = c.getResponseCode();
         if (code != 200) throw new Exception("HTTP " + code);
-        InputStream in = c.getInputStream();
-        ByteArrayOutputStream bo = new ByteArrayOutputStream();
-        byte[] buf = new byte[16384];
-        int n;
-        while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
-        in.close();
-        return bo.toByteArray();
+        String ct = c.getContentType() == null ? "" : c.getContentType();
+        String tipo = ct.contains("png") ? "image/png" : "image/jpeg";
+        String link = c.getHeaderField("x-link");
+        link = link == null ? "" : URLDecoder.decode(link, "UTF-8");
+        File dest = new File(dir, nome + ext(tipo)), tmp = new File(dir, nome + ".tmp");
+        long tot = 0;
+        try (InputStream in = c.getInputStream(); FileOutputStream o = new FileOutputStream(tmp)) {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) { o.write(buf, 0, n); tot += n; }
+        }
+        if (tot < 1000) { tmp.delete(); throw new Exception("arte vazia"); }
+        dest.delete();
+        if (!tmp.renameTo(dest)) throw new Exception("não salvou a arte");
+        return new String[]{tipo, link.replace("\n", ""), dest.getAbsolutePath()};
     }
 
-    void abrir(File f, String link, String fb, String tipo) {
+    void limparAntigos() {
         try {
-            if (link != null && !link.isEmpty()) {
-                ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                cm.setPrimaryClip(ClipData.newPlainText("link", link));
-            }
-            Uri uri = FileProvider.getUriForFile(this, "br.com.achadosfutrica.stories.files", f);
-            grantUriPermission(IG, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            boolean foi = false;
-            // 1) a mesma tela que o "Compartilhar -> Instagram -> Stories" abre (não precisa de código da Meta)
-            try {
-                Intent s1 = new Intent(Intent.ACTION_SEND);
-                s1.setType(tipo);
-                s1.putExtra(Intent.EXTRA_STREAM, uri);
-                s1.setClipData(ClipData.newRawUri("arte", uri));
-                s1.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                s1.setClassName(IG, "com.instagram.share.handleractivity.StoryShareHandlerActivity");
-                startActivity(s1);
-                foi = true;
-            } catch (Exception ignored) { }
-            // 2) caminho oficial do Instagram (ADD_TO_STORY)
-            if (!foi) {
-                Intent i = new Intent("com.instagram.share.ADD_TO_STORY");
-                i.setDataAndType(uri, tipo);
-                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                i.setPackage(IG);
-                if (fb != null && !fb.isEmpty()) i.putExtra("source_application", fb);
-                if (link != null && !link.isEmpty()) i.putExtra("content_url", link);
-                startActivity(i);
-            }
-            aviso("Link copiado ✅  Figurinha Link → colar");
-        } catch (Exception e) {
-            aviso("O Instagram não abriu: " + e.getMessage());
-        }
+            long lim = System.currentTimeMillis() - 3L * 86400000L;
+            File[] fs = getCacheDir().listFiles();
+            if (fs != null) for (File f : fs) if (f.getName().startsWith("story") && f.lastModified() < lim) f.delete();
+        } catch (Exception ignored) { }
+    }
+
+    static void escrever(File f, String s) {
+        try (FileOutputStream o = new FileOutputStream(f)) { o.write(s.getBytes("UTF-8")); } catch (Exception ignored) { }
+    }
+
+    static String ler(File f) {
+        if (!f.exists()) return "";
+        try (InputStream in = new FileInputStream(f)) {
+            byte[] b = new byte[(int) Math.min(f.length(), 4000)];
+            int n = in.read(b);
+            return n > 0 ? new String(b, 0, n, "UTF-8") : "";
+        } catch (Exception e) { return ""; }
+    }
+
+    boolean temInstagram() {
+        try { getPackageManager().getPackageInfo(IG, 0); return true; } catch (Exception e) { return false; }
+    }
+
+    void abrirConfiguracao() {
+        aviso("Pronto! Ative \"Abrir links compatíveis\" e toque em 📲 Postar no Stories no Telegram.");
+        try {
+            startActivity(new Intent(Build.VERSION.SDK_INT >= 31 ? Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS
+                    : Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+        } catch (Exception ignored) { }
         finish();
     }
 
