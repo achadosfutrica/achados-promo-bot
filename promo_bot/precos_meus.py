@@ -15,7 +15,9 @@ Mesmo produto:
 Regras do aviso:
   - preco do canal <= seu menor preco  -> avisa ("ABAIXO" ou "IGUAL" ao seu menor);
   - IGUAL ao seu menor que voce postou nas ultimas 24 h -> nao avisa (voce acabou de postar);
-  - o mesmo produto so avisa de novo se aparecer AINDA MAIS BARATO (12 h).
+  - o mesmo produto so avisa de novo se aparecer AINDA MAIS BARATO (12 h);
+  - 04/12: esse MESMO post ja virou uma promocao de verdade (o robo de criacao ja publicou) -> nao avisa
+    (nao faz sentido sugerir postar algo que ja foi postado).
 Tudo em memoria e em segundo plano: nunca segura o ciclo do robo.
 """
 import json
@@ -336,6 +338,10 @@ def conferir(posts_por_canal, cfg, est, log=print, agora=None):
             if chave_post in _VISTOS:          # so em memoria: os ponteiros dos canais ja impedem reler
                 continue
             _VISTOS.add(chave_post)
+            # 04/12: esse MESMO post ja virou promocao de verdade (processar_post gravou em est.d["feitos"])?
+            # entao nao faz sentido sugerir no bot de dicas um produto que o robo ja publicou.
+            if (est.d.get("feitos") or {}).get("%s:%s" % (canal, pid), {}).get("r") in ("gerado", "duplicado"):
+                continue
             if quando and agora - quando > 3 * 3600:
                 continue
             r, meu = menor_de(txt)
