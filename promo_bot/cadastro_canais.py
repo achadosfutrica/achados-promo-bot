@@ -34,20 +34,24 @@ def verificar(texto, canal, log=print):
 
 
 def avisar(achados, canal, texto, link, log=print):
-    """Manda pro Telegram (bot do monitor de precos) um aviso por cadastro batido, pro Oscar criar a promocao."""
+    """Manda pro Telegram (bot do monitor de precos) UM aviso com TODOS os cadastros que bateram nesse
+    post, pro Oscar criar a promocao (antes de 04/12 mandava uma mensagem separada por cadastro batido;
+    um post que batia com varios clientes virava varias mensagens quase identicas - agora vira so UMA,
+    com a lista de quem bateu)."""
     token, chat = os.environ.get("BOT_MONITOR_TOKEN", ""), os.environ.get("CHAT_MONITOR_ID", "")
     if not token or not chat or not achados:
         return
     resumo = (texto or "").strip().replace(chr(10), " ")[:200]
-    for a in achados:
-        msg = ("\U0001F514 <b>Cadastro pode ter achado</b>" + chr(10) + "%s (%s)" % (a.get("nome") or "?", a.get("whatsapp") or "sem whatsapp") + chr(10) + chr(10) + resumo + chr(10) + chr(10) + "Canal: " + canal + ((chr(10) + link) if link else ""))
-        try:
-            body = json.dumps({"chat_id": chat, "text": msg, "parse_mode": "HTML"}).encode()
-            req = urllib.request.Request("https://api.telegram.org/bot%s/sendMessage" % token, data=body,
-                                          headers={"Content-Type": "application/json"}, method="POST")
-            urllib.request.urlopen(req, timeout=20)
-        except Exception as e:  # noqa
-            log("  aviso: nao consegui avisar cadastro %s: %r" % (a.get("id"), e))
+    nomes = chr(10).join("• %s (%s)" % (a.get("nome") or "?", a.get("whatsapp") or "sem whatsapp") for a in achados)
+    msg = ("\U0001F514 <b>Cadastro pode ter achado</b>" + chr(10) + nomes + chr(10) + chr(10) +
+           resumo + chr(10) + chr(10) + "Canal: " + canal + ((chr(10) + link) if link else ""))
+    try:
+        body = json.dumps({"chat_id": chat, "text": msg, "parse_mode": "HTML"}).encode()
+        req = urllib.request.Request("https://api.telegram.org/bot%s/sendMessage" % token, data=body,
+                                      headers={"Content-Type": "application/json"}, method="POST")
+        urllib.request.urlopen(req, timeout=20)
+    except Exception as e:  # noqa
+        log("  aviso: nao consegui avisar cadastro (%d pessoas): %r" % (len(achados), e))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -59,6 +63,7 @@ def avisar(achados, canal, texto, link, log=print):
 _FILA = queue.Queue(maxsize=400)
 _VISTOS = set()
 _THREAD = {"t": None}
+_EST_ATUAL = {"est": None}    # 04/12: referencia ao Estado atual, p/ o _trabalhar() checar se o post ja virou promocao
 MAX_IDADE_SEG = 3 * 3600      # post mais velho que isso nao e conferido (o cliente ja perdeu a oferta)
 
 
@@ -67,16 +72,30 @@ def _log_fundo(s):
     print(time.strftime("%H:%M:%S"), s, flush=True)
 
 
+def _ja_virou_promocao(canal, pid):
+    """04/12: True se esse MESMO post (canal:id) ja foi publicado como promocao de verdade pelo robo de
+    criacao (processar_post grava isso em est.d['feitos'] com a chave 'canal:id', sem o prefixo 'cad:').
+    Se ja virou promocao, nao faz sentido avisar o Oscar pra ele criar na mao de novo."""
+    est = _EST_ATUAL.get("est")
+    if est is None:
+        return False
+    r = (est.d.get("feitos") or {}).get("%s:%s" % (canal, pid))
+    return bool(r) and r.get("r") in ("gerado", "duplicado")
+
+
 def _trabalhar():
     while True:
         canal, pid, txt = _FILA.get()
         try:
             t0 = time.time()
-            achados = verificar(txt, canal, log=_log_fundo)
-            if achados:
-                link = "https://t.me/%s/%s" % (canal, pid)
-                _log_fundo("  cadastro bateu em %s:%s: %s" % (canal, pid, ", ".join(a.get("nome") or "?" for a in achados)))
-                avisar(achados, canal, txt, link, log=_log_fundo)
+            if _ja_virou_promocao(canal, pid):
+                _log_fundo("  cadastro %s:%s pulado (esse post ja virou promocao de verdade)" % (canal, pid))
+            else:
+                achados = verificar(txt, canal, log=_log_fundo)
+                if achados:
+                    link = "https://t.me/%s/%s" % (canal, pid)
+                    _log_fundo("  cadastro bateu em %s:%s: %s" % (canal, pid, ", ".join(a.get("nome") or "?" for a in achados)))
+                    avisar(achados, canal, txt, link, log=_log_fundo)
             if time.time() - t0 > 30:
                 _log_fundo("  aviso: conferencia de cadastro lenta (%ds) em %s:%s" % (time.time() - t0, canal, pid))
         except Exception as e:  # noqa
@@ -97,6 +116,7 @@ def enfileirar(posts_por_canal, est, log=print, agora=None):
     """Poe os posts novos na fila de conferencia e VOLTA NA HORA (nunca espera o Apps Script)."""
     if not configurado():
         return 0
+    _EST_ATUAL["est"] = est      # 04/12: guarda a referencia p/ o _trabalhar() poder checar "ja virou promocao"
     _garantir_thread()
     agora = agora or time.time()
     n = 0
@@ -223,21 +243,21 @@ def verificar_bots(log=print, est=None):
     for p in problemas:
         log("  ATENCAO: " + p)
         try:
-            _enviar_monitor("\u26a0\ufe0f <b>Token conferido no robo</b>: " + _esc(p))
+            _enviar_monitor("⚠️ <b>Token conferido no robo</b>: " + _esc(p))
         except Exception as e:  # noqa
             log("  aviso: nao consegui avisar o problema do token: %r" % e)
     if "robo" in nomes and ROTULO_ROBO not in _BLOQUEADOS and est is not None:
         if est.d.get("bug_robo_ok") != nomes["robo"]:
             chat = os.environ.get("CHAT_ROBO_ID", "") or os.environ.get("CHAT_MONITOR_ID", "")
             try:
-                _telegram(toks["robo"], chat, "\u2705 Token conferido: aqui e o %s. Os alertas de BUG (com a mensagem pronta) "
+                _telegram(toks["robo"], chat, "✅ Token conferido: aqui e o %s. Os alertas de BUG (com a mensagem pronta) "
                           "do robo de promocoes vao chegar neste chat." % ROTULO_ROBO, html=False)
                 est.d["bug_robo_ok"] = nomes["robo"]
                 log("  confirmacao enviada no chat do %s" % ROTULO_ROBO)
             except Exception as e:  # noqa
                 log("  aviso: o %s nao conseguiu te mandar mensagem (%r): aperte /start nele" % (ROTULO_ROBO, e))
                 try:
-                    _enviar_monitor("\u26a0\ufe0f O %s nao conseguiu te mandar mensagem: abra o chat dele e aperte /start. "
+                    _enviar_monitor("⚠️ O %s nao conseguiu te mandar mensagem: abra o chat dele e aperte /start. "
                                     "Enquanto isso o alerta de BUG vai pelo monitora." % ROTULO_ROBO)
                 except Exception:  # noqa
                     pass
@@ -279,15 +299,15 @@ def mensagem_pronta_bug(txt, limite=900):
 def _enviar_bug(canal, pid, txt, log=print):
     """Manda o alerta + a mensagem pronta. Tenta o @AchadosFutricaBot e, se faltar/falhar, o monitora. Volta o rotulo do destino."""
     resumo = _esc((txt or "").strip()[:600])
-    alerta = ("\U0001F41E <b>BUG encontrado</b> \u00b7 canal <b>%s</b>" % _esc(canal) + chr(10) + chr(10) + resumo +
+    alerta = ("\U0001F41E <b>BUG encontrado</b> · canal <b>%s</b>" % _esc(canal) + chr(10) + chr(10) + resumo +
               chr(10) + chr(10) + "https://t.me/%s/%s" % (canal, pid))
     pronta = mensagem_pronta_bug(txt)
     if pronta:
-        alerta += (chr(10) + chr(10) + "\u2709\ufe0f <b>Mensagem pronta</b> na mensagem de baixo. Os links sao do canal de origem: "
+        alerta += (chr(10) + chr(10) + "✉️ <b>Mensagem pronta</b> na mensagem de baixo. Os links sao do canal de origem: "
                    "passe pelo Divulgador para sair com o seu afiliado.")
     erros = []
     for rotulo, token, chat in destinos_bug():
-        msg = alerta if not erros else ("\u26a0\ufe0f (nao consegui avisar no @AchadosFutricaBot: %s)" % _esc(str(erros[0])[:80]) + chr(10) + chr(10) + alerta)
+        msg = alerta if not erros else ("⚠️ (nao consegui avisar no @AchadosFutricaBot: %s)" % _esc(str(erros[0])[:80]) + chr(10) + chr(10) + alerta)
         ok = False
         for tent in (1, 2, 3):
             try:
