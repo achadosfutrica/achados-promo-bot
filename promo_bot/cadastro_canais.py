@@ -83,6 +83,64 @@ def _ja_virou_promocao(canal, pid):
     return bool(r) and r.get("r") in ("gerado", "duplicado")
 
 
+# ---------------------------------------------------------------------------------------------
+# 05/12: o MESMO produto chegava de varios canais (fumotom, lapromotion, iuriindica, nerdofertas...)
+# e virava um "Cadastro pode ter achado" por canal. Agora cada cliente recebe o aviso de um produto
+# UMA vez a cada 24 h; so avisa de novo se o preco cair pelo menos 5%.
+# ---------------------------------------------------------------------------------------------
+JANELA_DUP_SEG = 24 * 3600
+_STOP = set("de da do das dos e com para por sem em no na a o as os um uma kit tela full hd smart novo nova "
+            "original preto preta branco branca bivolt cor unidade unidades".split())
+
+
+def _assinatura(txt):
+    """Identidade do produto: codigos de modelo (ex.: 43a4nvv, hqs43nkhm) ou, sem eles, as 1as palavras fortes."""
+    import unicodedata
+    t = unicodedata.normalize("NFKD", (txt or "").lower()).encode("ascii", "ignore").decode()
+    t = re.sub(r"https?://\S+", " ", t)
+    codigos = sorted(set(w for w in re.findall(r"[a-z0-9]{5,}", t)
+                         if re.search(r"[a-z]", w) and re.search(r"\d", w) and not re.match(r"^\d+(gb|tb|mah|ml|kg|w|v|hz|btus?|pol|cm|mm|l)$", w)
+                         and not re.match(r"^(hdr|ddr|ipx?|usb|wifi|bt|gen|pcie|lpddr)\d+$", w)))
+    if codigos:
+        return "c:" + "|".join(codigos[:3])
+    palavras = [w for w in re.findall(r"[a-z0-9]+", t) if len(w) > 2 and w not in _STOP][:6]
+    return "p:" + " ".join(sorted(palavras))
+
+
+def _preco(txt):
+    m = re.search(r"r\$\s*([\d.]+(?:,\d{2})?)", (txt or "").lower())
+    if not m:
+        return None
+    try:
+        return float(m.group(1).replace(".", "").replace(",", "."))
+    except ValueError:
+        return None
+
+
+def _so_novos(achados, txt, canal):
+    """Tira da lista quem ja foi avisado deste produto nas ultimas 24 h (a nao ser que o preco caiu 5%+)."""
+    if not achados:
+        return achados
+    est = _EST_ATUAL.get("est")
+    reg = est.d.setdefault("cad_avisados", {}) if est is not None else _AVISADOS_MEM
+    agora, sig, preco = time.time(), _assinatura(txt), _preco(txt)
+    for k in [k for k, v in reg.items() if agora - v.get("t", 0) > JANELA_DUP_SEG]:
+        reg.pop(k, None)
+    novos = []
+    for a in achados:
+        k = "%s|%s" % (a.get("id") or a.get("whatsapp") or a.get("nome"), sig)
+        ant = reg.get(k)
+        if ant and not (preco and ant.get("p") and preco <= ant["p"] * 0.95):
+            _log_fundo("  cadastro %s ja avisado deste produto (%s) - nao repito (%s)" % (a.get("nome"), sig[:40], canal))
+            continue
+        reg[k] = {"t": agora, "p": preco}
+        novos.append(a)
+    return novos
+
+
+_AVISADOS_MEM = {}
+
+
 def _trabalhar():
     while True:
         canal, pid, txt = _FILA.get()
@@ -92,6 +150,7 @@ def _trabalhar():
                 _log_fundo("  cadastro %s:%s pulado (esse post ja virou promocao de verdade)" % (canal, pid))
             else:
                 achados = verificar(txt, canal, log=_log_fundo)
+                achados = _so_novos(achados, txt, canal)      # 05/12: mesmo produto p/ o mesmo cliente so 1x
                 if achados:
                     link = "https://t.me/%s/%s" % (canal, pid)
                     _log_fundo("  cadastro bateu em %s:%s: %s" % (canal, pid, ", ".join(a.get("nome") or "?" for a in achados)))
