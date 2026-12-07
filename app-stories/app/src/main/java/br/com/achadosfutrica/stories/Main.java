@@ -1,6 +1,7 @@
 package br.com.achadosfutrica.stories;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
@@ -27,6 +28,11 @@ import java.net.URLDecoder;
 import java.util.List;
 
 /**
+ * Stories Achados 1.5 (07/12)
+ *  - Arte não carregava (editor preto só com a figurinha) / "Descarte a mídia existente": o Instagram
+ *    guardava na memória o Stories anterior. Agora o app encerra o Instagram que ficou em segundo plano
+ *    antes de mandar a arte — o mesmo que fechar e abrir o Instagram, que era o que resolvia.
+ *
  * Stories Achados 1.4 (07/12)
  *  - "abria a câmera em vez da arte" quando o Instagram já estava aberto: agora o Instagram é
  *    aberto do zero (nova tarefa, limpa a anterior) — igual a fechar e abrir o app, sem precisar fazer isso.
@@ -114,6 +120,13 @@ public class Main extends Activity {
     void abrir(File f, String tipo, String link) {
         if (foi) return;
         foi = true;
+        copiar(link);
+        // fecha o Instagram que ficou em segundo plano (com Stories antigo na memória)
+        try { ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).killBackgroundProcesses(IG); } catch (Exception ignored) { }
+        ui.postDelayed(() -> enviar(f, tipo, link), 400);
+    }
+
+    void enviar(File f, String tipo, String link) {
         copiar(link);
         Uri uri;
         try {
