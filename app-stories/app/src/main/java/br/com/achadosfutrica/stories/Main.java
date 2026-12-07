@@ -27,6 +27,13 @@ import java.net.URLDecoder;
 import java.util.List;
 
 /**
+ * Stories Achados 1.4 (07/12)
+ *  - "abria a câmera em vez da arte" quando o Instagram já estava aberto: agora o Instagram é
+ *    aberto do zero (nova tarefa, limpa a anterior) — igual a fechar e abrir o app, sem precisar fazer isso.
+ *  - Segundo toque com o app ainda aberto era ignorado: agora trata onNewIntent.
+ *  - Link copiado assim que o servidor responde (antes de terminar de baixar a arte) e copiado de novo antes de abrir o Instagram.
+ *  - Sem avisos na tela (o "Link copiado / Figurinha Link → colar" ficava em cima dos botões). Só aparece aviso se der erro.
+ *
  * Stories Achados 1.3 (04/12)
  * Recebe o link do botão "📲 Postar no Stories", copia o link da promoção e abre o
  * Instagram DIRETO no editor do Stories com a arte.
@@ -51,7 +58,19 @@ public class Main extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        final String id = pegarId(getIntent() != null ? getIntent().getData() : null);
+        processar(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent it) {
+        super.onNewIntent(it);
+        setIntent(it);
+        processar(it);
+    }
+
+    void processar(Intent it) {
+        foi = false;
+        final String id = pegarId(it != null ? it.getData() : null);
         if (id == null) { abrirConfiguracao(); return; }
         if (!temInstagram()) { aviso("O Instagram não está instalado."); finish(); return; }
 
@@ -62,19 +81,19 @@ public class Main extends Activity {
             File arte = new File(getCacheDir(), "story_" + id + ext(m[0]));
             if (arte.length() > 1000) { abrir(arte, m[0], m[1]); return; }    // já baixada: abre na hora
         }
-        Toast.makeText(this, "Abrindo o Stories…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             String erro = "";
             for (int t = 1; t <= 3; t++) {
                 try {
-                    String[] r = baixar(BASE + "/i/" + id, getCacheDir(), "story_" + id);   // {tipo, link, caminho}
+                    String[] r = baixar(BASE + "/i/" + id, getCacheDir(), "story_" + id,
+                            lk -> ui.post(() -> copiar(lk)));                // copia o link já ao receber a resposta
                     escrever(meta, r[0] + "\n" + r[1]);
                     final File arte = new File(r[2]);
                     ui.post(() -> abrir(arte, r[0], r[1]));
                     return;
                 } catch (Exception e) {
                     erro = String.valueOf(e.getMessage());
-                    try { Thread.sleep(600L * t); } catch (InterruptedException ignored) { }
+                    try { Thread.sleep(500L * t); } catch (InterruptedException ignored) { }
                 }
             }
             final String msg = erro;
@@ -82,15 +101,20 @@ public class Main extends Activity {
         }).start();
     }
 
+    interface AoLink { void link(String l); }
+
+    void copiar(String link) {
+        if (link == null || link.isEmpty()) return;
+        try {
+            ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("link", link));
+        } catch (Exception ignored) { }
+    }
+
     // ---------- abrir o Instagram ----------
     void abrir(File f, String tipo, String link) {
         if (foi) return;
         foi = true;
-        if (link != null && !link.isEmpty()) {
-            try {
-                ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("link", link));
-            } catch (Exception ignored) { }
-        }
+        copiar(link);
         Uri uri;
         try {
             uri = FileProvider.getUriForFile(this, AUTH, f);
@@ -112,6 +136,8 @@ public class Main extends Activity {
             try {
                 Intent i = new Intent(base);
                 i.setClassName(story.packageName, story.name);
+                // abre o Instagram do zero: se ele estava aberto na câmera, não reaproveita aquela tela
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
                 startActivity(i);
                 ok = true;
             } catch (Exception ignored) { }
@@ -122,13 +148,12 @@ public class Main extends Activity {
                 Intent i = new Intent(base);
                 i.setPackage(IG);
                 Intent ch = Intent.createChooser(i, "Escolha Stories");
-                ch.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                ch.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(ch);
                 ok = true;
             } catch (Exception ignored) { }
         }
-        if (ok) aviso(link != null && !link.isEmpty() ? "Link copiado ✅  Figurinha Link → colar" : "Arte enviada ao Stories");
-        else aviso("O Instagram não abriu. Atualize o Instagram e tente de novo.");
+        if (!ok) aviso("O Instagram não abriu. Atualize o Instagram e tente de novo.");
         finish();
     }
 
@@ -167,7 +192,7 @@ public class Main extends Activity {
     static String ext(String tipo) { return "image/png".equals(tipo) ? ".png" : ".jpg"; }
 
     /** baixa num temporário e renomeia no fim: nunca fica arquivo pela metade. Devolve {tipo, link, caminho}. */
-    static String[] baixar(String s, File dir, String nome) throws Exception {
+    static String[] baixar(String s, File dir, String nome, AoLink aoLink) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(s).openConnection();
         c.setConnectTimeout(5000);
         c.setReadTimeout(12000);
@@ -176,7 +201,8 @@ public class Main extends Activity {
         String ct = c.getContentType() == null ? "" : c.getContentType();
         String tipo = ct.contains("png") ? "image/png" : "image/jpeg";
         String link = c.getHeaderField("x-link");
-        link = link == null ? "" : URLDecoder.decode(link, "UTF-8");
+        link = link == null ? "" : URLDecoder.decode(link, "UTF-8").replace("\n", "");
+        if (aoLink != null && !link.isEmpty()) aoLink.link(link);
         File dest = new File(dir, nome + ext(tipo)), tmp = new File(dir, nome + ".tmp");
         long tot = 0;
         try (InputStream in = c.getInputStream(); FileOutputStream o = new FileOutputStream(tmp)) {
