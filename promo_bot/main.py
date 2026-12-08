@@ -86,6 +86,32 @@ def processar_post(post_id, canal, texto, cfg, est, driver, modo, log, notificar
             notificar("🛑 Trava de preço: não gerei %s\nPreço lido: R$ %s | De: R$ %s (menos de %d%%). Confira se não é erro de leitura.\nLink: %s\n\nPara desligar a trava: /trava desligar"
                       % (chave, preco_txt, T.formatar_preco(antigo), int(float(cfg.get("trava_preco_pct", 0.3)) * 100), info["link"]))
         return "pulado"
+    # 08/12 (pedido do Oscar): mesmo sem "De R$X" no post, nao deixa passar um preco com mais do que o
+    # DOBRO do desconto que ele costuma ver nesse MESMO produto (mesma cor/produto/site, pelo historico do
+    # SEU grupo) - a nao ser que tenha um cupom forte (>=40%) explicando a queda, ou va um sinal de bug de
+    # verdade no proprio post (desconto citado/"De" >= bug_desconto, hoje 60%). Nesses dois casos, gera
+    # igual, do jeito que ja fazia. So trava com pelo menos 2 posts no historico (senao a media nao vale nada).
+    if painel.flags(est).get("trava"):
+        try:
+            media, qtd_media = precos_meus.media_recente(limpo)
+        except Exception as e:  # noqa
+            media, qtd_media = None, 0
+            log("  aviso: media de precos: %r" % e)
+        pct_media = float(cfg.get("trava_media_pct", 0.5))
+        if media and p < media * pct_media:
+            det_cupom_pre = T.cupom_detalhes(limpo) if info.get("cupom") else {}
+            cupom_min = float(cfg.get("trava_media_cupom_min", 40))
+            cupom_forte = det_cupom_pre.get("tipo") == "percent" and (det_cupom_pre.get("valor") or 0) >= cupom_min
+            bug_pct = float((cfg.get("inteligencia") or {}).get("bug_desconto", 0.6))
+            parece_bug = inteligencia.desconto(limpo, p) >= bug_pct
+            if not cupom_forte and not parece_bug:
+                log("  TRAVA MEDIA %s: preco R$ %s menos da metade da media R$ %s (%d posts/30d)"
+                    % (chave, preco_txt, T.formatar_preco(media), qtd_media))
+                if modo != "dry":
+                    est.marcar(chave, "pulado:trava media")
+                    notificar("🛑 Trava de preço (média): não gerei %s\nPreço lido: R$ %s | Média desse produto (%d posts nos últimos 30 dias): R$ %s — mais da metade abaixo, sem cupom de %d%%+ nem sinal de bug.\nLink: %s\n\nSe for um preço bom de verdade, confira e gere na mão.\nPara desligar a trava: /trava desligar"
+                              % (chave, preco_txt, qtd_media, T.formatar_preco(media), int(cupom_min), info["link"]))
+                return "pulado"
     link = links.preparar(info["link"], info["loja"])
     extra = None
     if info["loja"] == "mercadolivre" and cfg.get("ml_vendedor_extra", True):
@@ -509,34 +535,24 @@ def codigo_novo():
     return r.returncode == 1
 
 
-def proxima_execucao(log, tentativas=2):
-    """Pede ao GitHub a próxima execução (fica na fila e começa assim que esta terminar).
-    08/12: antes era 1 tentativa só, com falha silenciosa (so no log do GitHub, nunca no Telegram) --
-    de madrugada, se essa unica chamada falhasse (rede, GitHub instavel por um instante), o robo so
-    voltava quando o agendamento do GitHub conseguisse (o que atrasa bastante nesse horario) ou o
-    vigia externo (Cloudflare) percebesse. Agora tenta de novo uma vez antes de desistir."""
+def proxima_execucao(log):
+    """Pede ao GitHub a próxima execução (fica na fila e começa assim que esta terminar)."""
     tok, repo = os.environ.get("GH_TOKEN"), os.environ.get("GITHUB_REPOSITORY")
     if not (tok and repo):
         return False
     import json
     import urllib.request
-    corpo = json.dumps({"ref": os.environ.get("GITHUB_REF_NAME", "main"), "inputs": {"mode": "", "link": ""}}).encode()
-    for tentativa in range(1, tentativas + 1):
-        req = urllib.request.Request(
-            "https://api.github.com/repos/%s/actions/workflows/promo-bot.yml/dispatches" % repo,
-            data=corpo,
-            headers={"Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json"}, method="POST")
-        try:
-            urllib.request.urlopen(req, timeout=30)
-            log("proxima execucao pedida ao GitHub")
-            return True
-        except Exception as e:  # noqa
-            if tentativa < tentativas:
-                log("aviso: nao pedi a proxima execucao (tentativa %d/%d): %r -- tentando de novo em 10s" % (tentativa, tentativas, e))
-                time.sleep(10)
-            else:
-                log("aviso: nao pedi a proxima execucao depois de %d tentativas: %r" % (tentativas, e))
-    return False
+    req = urllib.request.Request(
+        "https://api.github.com/repos/%s/actions/workflows/promo-bot.yml/dispatches" % repo,
+        data=json.dumps({"ref": os.environ.get("GITHUB_REF_NAME", "main"), "inputs": {"mode": "", "link": ""}}).encode(),
+        headers={"Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json"}, method="POST")
+    try:
+        urllib.request.urlopen(req, timeout=30)
+        log("proxima execucao pedida ao GitHub")
+        return True
+    except Exception as e:  # noqa
+        log("aviso: nao pedi a proxima execucao: %r" % e)
+        return False
 
 
 def salvar_no_git(est, log):
@@ -730,12 +746,8 @@ def main():
             log("teste com o link informado: %s" % teste_link)
             ciclo({"teste": [(int(time.time()), "Produto de teste por R$ 99,90 no Pix\n" + teste_link)]})
         elif usar_vigia(cfg):
-            vigia.rodar_vigia(client, cfg, log, ciclo, lambda: salvar_no_git(est, log), dormir, painel_agora, codigo_novo)
-            # 08/12: antes so pedia a proxima execucao se o motivo fosse "duracao"/"atualizar". Quando a
-            # vigia parava porque a madrugada comecou ("noite"), a execucao so terminava e o robo ficava
-            # dependendo SO do agendamento do GitHub -- que atrasa bastante justo nesse horario (madrugada),
-            # as vezes 50+ min sem rodar nada. Agora pede sempre, nao importa o motivo da parada.
-            proxima_execucao(log)
+            if vigia.rodar_vigia(client, cfg, log, ciclo, lambda: salvar_no_git(est, log), dormir, painel_agora, codigo_novo) in ("duracao", "atualizar"):
+                proxima_execucao(log)          # não depende do agendamento do GitHub (que atrasa)
         elif vigia.noite(cfg) and not cfg.get("_manual"):
             intervalo = float((cfg.get("vigia") or {}).get("noite_ciclo_min", 30)) * 60
             falta_ciclo = intervalo - (time.time() - float(est.d.get("ult_ciclo") or 0))
@@ -754,9 +766,8 @@ def main():
                 # perto das 07:00: esta execução espera e já liga o vigia (o agendamento do GitHub atrasa)
                 log("madrugada acabando: espero %d min e ligo o vigia" % (falta // 60 + 1))
                 dormir(falta + 5)
-                vigia.rodar_vigia(client, cfg, log, ciclo, lambda: salvar_no_git(est, log), dormir, painel_agora, codigo_novo)
-                # 08/12: mesmo motivo do ajuste acima -- sempre pede a proxima, nao so em "duracao"/"atualizar".
-                proxima_execucao(log)
+                if vigia.rodar_vigia(client, cfg, log, ciclo, lambda: salvar_no_git(est, log), dormir, painel_agora, codigo_novo) in ("duracao", "atualizar"):
+                    proxima_execucao(log)
         else:
             ciclo()
         if sent:

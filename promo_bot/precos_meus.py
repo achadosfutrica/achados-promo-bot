@@ -15,9 +15,7 @@ Mesmo produto:
 Regras do aviso:
   - preco do canal <= seu menor preco  -> avisa ("ABAIXO" ou "IGUAL" ao seu menor);
   - IGUAL ao seu menor que voce postou nas ultimas 24 h -> nao avisa (voce acabou de postar);
-  - o mesmo produto so avisa de novo se aparecer AINDA MAIS BARATO (12 h);
-  - 04/12: esse MESMO post ja virou uma promocao de verdade (o robo de criacao ja publicou) -> nao avisa
-    (nao faz sentido sugerir postar algo que ja foi postado).
+  - o mesmo produto so avisa de novo se aparecer AINDA MAIS BARATO (12 h).
 Tudo em memoria e em segundo plano: nunca segura o ciclo do robo.
 """
 import json
@@ -231,12 +229,9 @@ def atualizar(client, cfg, log, agora=None, max_novos=600, max_antigos=1500):
 
 
 # ------------------------------------------------------------------ comparacao
-def menor_de(texto):
-    """Devolve o registro do SEU menor preco para o produto do post (ou None)."""
-    r = registro(texto)
-    if not r:
-        return None, None
-    chave, p, ws, ids, tit = r
+def _candidatos(chave, ws, ids):
+    """Chaves do indice que sao (provavelmente) o MESMO produto: mesmo codigo, ou titulo parecido
+    (reaproveitado por menor_de e media_recente, pra nao duplicar o criterio de "mesmo produto")."""
     candidatos = set()
     if chave in _IDX["k"]:
         candidatos.add(chave)
@@ -256,12 +251,45 @@ def menor_de(texto):
                     continue                      # os dois tem codigo e os codigos sao diferentes
                 if mesmo_produto(ws, set(rec[3].split())):
                     candidatos.add(k)
+    return candidatos
+
+
+def menor_de(texto):
+    """Devolve o registro do SEU menor preco para o produto do post (ou None)."""
+    r = registro(texto)
+    if not r:
+        return None, None
+    chave, p, ws, ids, tit = r
+    candidatos = _candidatos(chave, ws, ids)
     melhor = None
     for k in candidatos:
         rec = _IDX["k"][k]
         if melhor is None or rec[0] < melhor[0]:
             melhor = rec
     return r, melhor
+
+
+def media_recente(texto, dias=30, minimo=2):
+    """08/12: media (e quantidade) dos precos que VOCE ja postou desse MESMO produto (mesmo codigo, ou
+    titulo+cor+site parecidos - mesmo criterio de mesmo_produto usado em menor_de) nos ultimos `dias` dias.
+    Serve pra travar um preco que vem menos da metade dessa media sem cupom forte nem sinal de bug (main.py).
+    Devolve (None, 0) se o produto nao foi achado ou nao tem pelo menos `minimo` posicoes no periodo -
+    nesse caso nao da pra confiar na media e o chamador nao deve travar por ela."""
+    r = registro(texto)
+    if not r:
+        return None, 0
+    chave, p, ws, ids, tit = r
+    candidatos = _candidatos(chave, ws, ids)
+    limite = time.time() - dias * 86400
+    precos = []
+    for dia, d in _IDX["dias"].items():
+        for k in candidatos:
+            rec = d.get(k)
+            if rec and rec[1] >= limite:
+                precos.append(rec[0])
+    if len(precos) < minimo:
+        return None, len(precos)
+    return sum(precos) / len(precos), len(precos)
 
 
 def _brl(v):
@@ -338,10 +366,6 @@ def conferir(posts_por_canal, cfg, est, log=print, agora=None):
             if chave_post in _VISTOS:          # so em memoria: os ponteiros dos canais ja impedem reler
                 continue
             _VISTOS.add(chave_post)
-            # 04/12: esse MESMO post ja virou promocao de verdade (processar_post gravou em est.d["feitos"])?
-            # entao nao faz sentido sugerir no bot de dicas um produto que o robo ja publicou.
-            if (est.d.get("feitos") or {}).get("%s:%s" % (canal, pid), {}).get("r") in ("gerado", "duplicado"):
-                continue
             if quando and agora - quando > 3 * 3600:
                 continue
             r, meu = menor_de(txt)
