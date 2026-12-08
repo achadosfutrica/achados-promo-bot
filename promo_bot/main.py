@@ -509,24 +509,34 @@ def codigo_novo():
     return r.returncode == 1
 
 
-def proxima_execucao(log):
-    """Pede ao GitHub a próxima execução (fica na fila e começa assim que esta terminar)."""
+def proxima_execucao(log, tentativas=2):
+    """Pede ao GitHub a próxima execução (fica na fila e começa assim que esta terminar).
+    08/12: antes era 1 tentativa só, com falha silenciosa (so no log do GitHub, nunca no Telegram) --
+    de madrugada, se essa unica chamada falhasse (rede, GitHub instavel por um instante), o robo so
+    voltava quando o agendamento do GitHub conseguisse (o que atrasa bastante nesse horario) ou o
+    vigia externo (Cloudflare) percebesse. Agora tenta de novo uma vez antes de desistir."""
     tok, repo = os.environ.get("GH_TOKEN"), os.environ.get("GITHUB_REPOSITORY")
     if not (tok and repo):
         return False
     import json
     import urllib.request
-    req = urllib.request.Request(
-        "https://api.github.com/repos/%s/actions/workflows/promo-bot.yml/dispatches" % repo,
-        data=json.dumps({"ref": os.environ.get("GITHUB_REF_NAME", "main"), "inputs": {"mode": "", "link": ""}}).encode(),
-        headers={"Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json"}, method="POST")
-    try:
-        urllib.request.urlopen(req, timeout=30)
-        log("proxima execucao pedida ao GitHub")
-        return True
-    except Exception as e:  # noqa
-        log("aviso: nao pedi a proxima execucao: %r" % e)
-        return False
+    corpo = json.dumps({"ref": os.environ.get("GITHUB_REF_NAME", "main"), "inputs": {"mode": "", "link": ""}}).encode()
+    for tentativa in range(1, tentativas + 1):
+        req = urllib.request.Request(
+            "https://api.github.com/repos/%s/actions/workflows/promo-bot.yml/dispatches" % repo,
+            data=corpo,
+            headers={"Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json"}, method="POST")
+        try:
+            urllib.request.urlopen(req, timeout=30)
+            log("proxima execucao pedida ao GitHub")
+            return True
+        except Exception as e:  # noqa
+            if tentativa < tentativas:
+                log("aviso: nao pedi a proxima execucao (tentativa %d/%d): %r -- tentando de novo em 10s" % (tentativa, tentativas, e))
+                time.sleep(10)
+            else:
+                log("aviso: nao pedi a proxima execucao depois de %d tentativas: %r" % (tentativas, e))
+    return False
 
 
 def salvar_no_git(est, log):
@@ -720,8 +730,12 @@ def main():
             log("teste com o link informado: %s" % teste_link)
             ciclo({"teste": [(int(time.time()), "Produto de teste por R$ 99,90 no Pix\n" + teste_link)]})
         elif usar_vigia(cfg):
-            if vigia.rodar_vigia(client, cfg, log, ciclo, lambda: salvar_no_git(est, log), dormir, painel_agora, codigo_novo) in ("duracao", "atualizar"):
-                proxima_execucao(log)          # não depende do agendamento do GitHub (que atrasa)
+            vigia.rodar_vigia(client, cfg, log, ciclo, lambda: salvar_no_git(est, log), dormir, painel_agora, codigo_novo)
+            # 08/12: antes so pedia a proxima execucao se o motivo fosse "duracao"/"atualizar". Quando a
+            # vigia parava porque a madrugada comecou ("noite"), a execucao so terminava e o robo ficava
+            # dependendo SO do agendamento do GitHub -- que atrasa bastante justo nesse horario (madrugada),
+            # as vezes 50+ min sem rodar nada. Agora pede sempre, nao importa o motivo da parada.
+            proxima_execucao(log)
         elif vigia.noite(cfg) and not cfg.get("_manual"):
             intervalo = float((cfg.get("vigia") or {}).get("noite_ciclo_min", 30)) * 60
             falta_ciclo = intervalo - (time.time() - float(est.d.get("ult_ciclo") or 0))
@@ -740,8 +754,9 @@ def main():
                 # perto das 07:00: esta execução espera e já liga o vigia (o agendamento do GitHub atrasa)
                 log("madrugada acabando: espero %d min e ligo o vigia" % (falta // 60 + 1))
                 dormir(falta + 5)
-                if vigia.rodar_vigia(client, cfg, log, ciclo, lambda: salvar_no_git(est, log), dormir, painel_agora, codigo_novo) in ("duracao", "atualizar"):
-                    proxima_execucao(log)
+                vigia.rodar_vigia(client, cfg, log, ciclo, lambda: salvar_no_git(est, log), dormir, painel_agora, codigo_novo)
+                # 08/12: mesmo motivo do ajuste acima -- sempre pede a proxima, nao so em "duracao"/"atualizar".
+                proxima_execucao(log)
         else:
             ciclo()
         if sent:
