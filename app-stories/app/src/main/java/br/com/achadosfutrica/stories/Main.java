@@ -28,6 +28,17 @@ import java.net.URLDecoder;
 import java.util.List;
 
 /**
+ * Stories Achados 1.6 (08/12)
+ *  - "precisa tocar 2 vezes": a 1.5 tirou todo aviso na tela enquanto baixava a arte (só avisava
+ *    se desse erro). Quando o worker demorava alguns segundos para gerar/entregar a arte, a tela
+ *    ficava parada (sem nada visível, só o "Copiado" do link) e a pessoa achava que não tinha
+ *    funcionado, voltava pro Telegram e tocava de novo — aí sim abria na hora, porque a arte já
+ *    tinha sido baixada em segundo plano pelo primeiro toque. Agora: 1) mostra um aviso curto
+ *    ("Preparando o Stories…") assim que começa a baixar, para a pessoa saber que está
+ *    funcionando e não tocar de novo; 2) se mesmo assim tocar de novo enquanto a primeira
+ *    ainda está baixando a MESMA arte, não baixa tudo de novo (só reforça o aviso) — evita
+ *    dois downloads ao mesmo tempo brigando pelo mesmo arquivo.
+ *
  * Stories Achados 1.5 (07/12)
  *  - Arte não carregava (editor preto só com a figurinha) / "Descarte a mídia existente": o Instagram
  *    guardava na memória o Stories anterior. Agora o app encerra o Instagram que ficou em segundo plano
@@ -60,6 +71,7 @@ public class Main extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private boolean foi = false;
+    private String baixandoId = null;   // 08/12: id que já está baixando (evita 2 downloads da mesma arte ao mesmo tempo)
 
     @Override
     protected void onCreate(Bundle b) {
@@ -75,10 +87,16 @@ public class Main extends Activity {
     }
 
     void processar(Intent it) {
-        foi = false;
         final String id = pegarId(it != null ? it.getData() : null);
         if (id == null) { abrirConfiguracao(); return; }
         if (!temInstagram()) { aviso("O Instagram não está instalado."); finish(); return; }
+
+        if (id.equals(baixandoId)) {
+            // 08/12: já está baixando esta mesma arte (toque repetido enquanto espera) — só reforça o aviso, não baixa de novo
+            aviso("Preparando o Stories, um instante…");
+            return;
+        }
+        foi = false;
 
         limparAntigos();
         final File meta = new File(getCacheDir(), "story_" + id + ".txt");   // linha 1: tipo, linha 2: link
@@ -87,6 +105,8 @@ public class Main extends Activity {
             File arte = new File(getCacheDir(), "story_" + id + ext(m[0]));
             if (arte.length() > 1000) { abrir(arte, m[0], m[1]); return; }    // já baixada: abre na hora
         }
+        baixandoId = id;
+        aviso("Preparando o Stories, um instante…");   // 08/12: sem isso, a tela ficava parada e parecia travado
         new Thread(() -> {
             String erro = "";
             for (int t = 1; t <= 3; t++) {
@@ -95,7 +115,7 @@ public class Main extends Activity {
                             lk -> ui.post(() -> copiar(lk)));                // copia o link já ao receber a resposta
                     escrever(meta, r[0] + "\n" + r[1]);
                     final File arte = new File(r[2]);
-                    ui.post(() -> abrir(arte, r[0], r[1]));
+                    ui.post(() -> { baixandoId = null; abrir(arte, r[0], r[1]); });
                     return;
                 } catch (Exception e) {
                     erro = String.valueOf(e.getMessage());
@@ -103,7 +123,7 @@ public class Main extends Activity {
                 }
             }
             final String msg = erro;
-            ui.post(() -> { aviso("Não consegui baixar a arte (" + msg + "). Toque de novo."); finish(); });
+            ui.post(() -> { baixandoId = null; aviso("Não consegui baixar a arte (" + msg + "). Toque de novo."); finish(); });
         }).start();
     }
 
