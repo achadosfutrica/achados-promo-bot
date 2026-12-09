@@ -45,6 +45,12 @@ import java.util.List;
  *    ainda está baixando a MESMA arte, não baixa tudo de novo (só reforça o aviso) — evita
  *    dois downloads ao mesmo tempo brigando pelo mesmo arquivo.
  *
+ * Stories Achados 1.11 (09/12)
+ *  - "Descarte a mídia existente" / câmera: o servidor e o vídeo confirmaram que CADA toque abre o app
+ *    2 vezes (o Telegram passa pelo navegador, que entrega o link em dobro). As duas cópias mandavam a arte
+ *    ao Instagram. Agora, na hora de mandar, se a mesma arte já foi mandada nos últimos 8 s,
+ *    a entrega repetida só se fecha (o vigia da 1ª cópia ainda pode tentar de novo). A 1ª cópia nunca é bloqueada (diferente da 1.8, que travava na entrada).
+ *
  * Stories Achados 1.10 (09/12)
  *  - Câmera em vez da arte quando o Instagram ainda estava enviando o Stories anterior: agora a arte vai
  *    pelo caminho OFICIAL da Meta (com.instagram.share.ADD_TO_STORY + ID do app "Histórias de Achados
@@ -195,7 +201,9 @@ public class Main extends Activity {
     /** abre o Instagram e vigia: se ele não aparecer por cima em 4 s, tenta de novo (até 3 vezes). */
     void enviar() {
         tentativa++;
+        pulou = false;
         boolean ok = enviar(fA, tA, lA, tentativa >= 3);
+        if (pulou) { finish(); return; }
         if (!ok) { aviso("O Instagram não abriu. Atualize o Instagram e tente de novo."); finish(); return; }
         ui.postDelayed(() -> {
             if (!naFrente || isFinishing()) return;          // o Instagram apareceu: esta tela já saiu
@@ -204,7 +212,23 @@ public class Main extends Activity {
         }, 4000);
     }
 
+    private boolean pulou = false;   // 1.11: esta entrega era repetida e não mandou nada
+
     boolean enviar(File f, String tipo, String link, boolean soCompartilhar) {
+        // 1.11: outra cópia (o mesmo toque entregue em dobro) já mandou esta arte há menos de 20 s → não manda de novo
+        try {
+            android.content.SharedPreferences sp = getSharedPreferences("envio", MODE_PRIVATE);
+            String chave = f.getName();
+            long agora = System.currentTimeMillis();
+            synchronized (Main.class) {
+                // tentativa > 1 = o vigia desta mesma cópia tentando de novo: pode mandar
+                if (tentativa <= 1 && chave.equals(sp.getString("arq", "")) && agora - sp.getLong("em", 0) < 8000) {
+                    pulou = true;
+                    return true;   // a 1ª entrega já mandou; o Instagram segue com ela
+                }
+                sp.edit().putString("arq", chave).putLong("em", agora).commit();
+            }
+        } catch (Exception ignored) { }
         copiar(link);
         Uri uri;
         try {
