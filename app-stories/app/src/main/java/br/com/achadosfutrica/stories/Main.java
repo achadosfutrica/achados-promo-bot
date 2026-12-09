@@ -14,7 +14,13 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.widget.FrameLayout;
+import android.widget.TextView;
 import android.widget.Toast;
+import java.net.UnknownHostException;
 
 import androidx.core.content.FileProvider;
 
@@ -38,6 +44,35 @@ import java.util.List;
  *    funcionando e não tocar de novo; 2) se mesmo assim tocar de novo enquanto a primeira
  *    ainda está baixando a MESMA arte, não baixa tudo de novo (só reforça o aviso) — evita
  *    dois downloads ao mesmo tempo brigando pelo mesmo arquivo.
+ *
+ * Stories Achados 1.11 (09/12)
+ *  - "Descarte a mídia existente" / câmera: o servidor e o vídeo confirmaram que CADA toque abre o app
+ *    2 vezes (o Telegram passa pelo navegador, que entrega o link em dobro). As duas cópias mandavam a arte
+ *    ao Instagram. Agora, na hora de mandar, se a mesma arte já foi mandada nos últimos 8 s,
+ *    a entrega repetida só se fecha (o vigia da 1ª cópia ainda pode tentar de novo). A 1ª cópia nunca é bloqueada (diferente da 1.8, que travava na entrada).
+ *
+ * Stories Achados 1.10 (09/12)
+ *  - Câmera em vez da arte quando o Instagram ainda estava enviando o Stories anterior: agora a arte vai
+ *    pelo caminho OFICIAL da Meta (com.instagram.share.ADD_TO_STORY + ID do app "Histórias de Achados
+ *    Futrica" 1184200434028513), feito para funcionar com o Instagram já aberto. Se o Instagram não
+ *    aceitar esse caminho, usa o de antes automaticamente.
+ *
+ * Stories Achados 1.9 (09/12): volta EXATAMENTE ao código da 1.7 (a 1.8 travou: não abria o Instagram).
+ *
+ * Stories Achados 1.7 (09/12)
+ *  - "Unable to resolve host": a internet do celular piscou e as 3 tentativas (2 s no total) acabavam.
+ *    Agora são até 7 tentativas em ~15 s, e o erro sai em português.
+ *  - "Preparando o Stories…" ficava por cima do Instagram (era um aviso do Android, que continua
+ *    na tela depois que o app sai). Agora é um selo dentro da própria tela do app: some sozinho
+ *    no instante em que o Instagram abre.
+ *
+ * Stories Achados 1.6 (09/12)
+ *  - "voltava pro Telegram só com o Copiado, tinha que tocar 2-3 vezes": na 1.5 o Instagram era
+ *    fechado só 0,4 s antes de abrir, e às vezes o fechamento derrubava o Instagram que acabava de abrir.
+ *    Agora o fechamento acontece logo no toque, e o Instagram só abre 1 s depois (sem corrida).
+ *  - Vigia: se 4 s depois o Instagram não apareceu por cima, o app tenta de novo sozinho
+ *    (2ª vez igual, 3ª vez pelo compartilhar só do Instagram). Não precisa mais tocar de novo.
+ *  - Aviso "Preparando" curto (não fica em cima do Instagram).
  *
  * Stories Achados 1.5 (07/12)
  *  - Arte não carregava (editor preto só com a figurinha) / "Descarte a mídia existente": o Instagram
@@ -68,10 +103,19 @@ public class Main extends Activity {
     static final String BASE = "https://stories-achados.oscarcarvalho47.workers.dev";
     static final String IG = "com.instagram.android";
     static final String AUTH = "br.com.achadosfutrica.stories.files";
+    static final String FB_APP_ID = "1184200434028513";   // app "Histórias de Achados Futrica" (Meta for Developers)
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private boolean foi = false;
     private String baixandoId = null;   // 08/12: id que já está baixando (evita 2 downloads da mesma arte ao mesmo tempo)
+    private long mortoEm = 0;           // 1.6: quando o Instagram em segundo plano foi fechado
+    private boolean naFrente = false;   // 1.6: esta tela ainda está na frente (o Instagram não apareceu)
+    private int tentativa = 0;
+    private File fA; private String tA, lA;
+
+    @Override protected void onResume() { super.onResume(); naFrente = true; }
+    @Override protected void onPause() { super.onPause(); naFrente = false; }
+    @Override protected void onStop() { super.onStop(); if (foi) { ui.removeCallbacksAndMessages(null); finish(); } }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -93,10 +137,13 @@ public class Main extends Activity {
 
         if (id.equals(baixandoId)) {
             // 08/12: já está baixando esta mesma arte (toque repetido enquanto espera) — só reforça o aviso, não baixa de novo
-            aviso("Preparando o Stories, um instante…");
             return;
         }
         foi = false;
+        tentativa = 0;
+        // 1.6: fecha já o Instagram que ficou em segundo plano (Stories antigo na memória), bem antes de abrir
+        try { ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).killBackgroundProcesses(IG); } catch (Exception ignored) { }
+        mortoEm = System.currentTimeMillis();
 
         limparAntigos();
         final File meta = new File(getCacheDir(), "story_" + id + ".txt");   // linha 1: tipo, linha 2: link
@@ -106,10 +153,11 @@ public class Main extends Activity {
             if (arte.length() > 1000) { abrir(arte, m[0], m[1]); return; }    // já baixada: abre na hora
         }
         baixandoId = id;
-        aviso("Preparando o Stories, um instante…");   // 08/12: sem isso, a tela ficava parada e parecia travado
+        selo("Preparando o Stories…");   // 08/12: sem isso, a tela ficava parada e parecia travado
         new Thread(() -> {
             String erro = "";
-            for (int t = 1; t <= 3; t++) {
+            boolean semNet = false;
+            for (int t = 1; t <= 7; t++) {
                 try {
                     String[] r = baixar(BASE + "/i/" + id, getCacheDir(), "story_" + id,
                             lk -> ui.post(() -> copiar(lk)));                // copia o link já ao receber a resposta
@@ -119,11 +167,15 @@ public class Main extends Activity {
                     return;
                 } catch (Exception e) {
                     erro = String.valueOf(e.getMessage());
-                    try { Thread.sleep(500L * t); } catch (InterruptedException ignored) { }
+                    semNet = e instanceof UnknownHostException || e instanceof java.net.ConnectException
+                            || e instanceof java.net.SocketTimeoutException;
+                    if (t == 3) ui.post(() -> selo("Internet lenta, tentando de novo…"));
+                    try { Thread.sleep(Math.min(700L * t, 3000L)); } catch (InterruptedException ignored) { }
                 }
             }
-            final String msg = erro;
-            ui.post(() -> { baixandoId = null; aviso("Não consegui baixar a arte (" + msg + "). Toque de novo."); finish(); });
+            final String msg = semNet ? "Sem internet no celular agora. Confira a conexão e toque de novo."
+                    : "Não consegui baixar a arte (" + erro + "). Toque de novo.";
+            ui.post(() -> { baixandoId = null; aviso(msg); finish(); });
         }).start();
     }
 
@@ -141,18 +193,48 @@ public class Main extends Activity {
         if (foi) return;
         foi = true;
         copiar(link);
-        // fecha o Instagram que ficou em segundo plano (com Stories antigo na memória)
-        try { ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).killBackgroundProcesses(IG); } catch (Exception ignored) { }
-        ui.postDelayed(() -> enviar(f, tipo, link), 400);
+        fA = f; tA = tipo; lA = link;
+        long espera = Math.max(0, 1000 - (System.currentTimeMillis() - mortoEm));   // 1 s depois do fechamento
+        ui.postDelayed(this::enviar, espera);
     }
 
-    void enviar(File f, String tipo, String link) {
+    /** abre o Instagram e vigia: se ele não aparecer por cima em 4 s, tenta de novo (até 3 vezes). */
+    void enviar() {
+        tentativa++;
+        pulou = false;
+        boolean ok = enviar(fA, tA, lA, tentativa >= 3);
+        if (pulou) { finish(); return; }
+        if (!ok) { aviso("O Instagram não abriu. Atualize o Instagram e tente de novo."); finish(); return; }
+        ui.postDelayed(() -> {
+            if (!naFrente || isFinishing()) return;          // o Instagram apareceu: esta tela já saiu
+            if (tentativa < 3) enviar();
+            else { aviso("O Instagram não abriu. Toque de novo em Postar no Stories."); finish(); }
+        }, 4000);
+    }
+
+    private boolean pulou = false;   // 1.11: esta entrega era repetida e não mandou nada
+
+    boolean enviar(File f, String tipo, String link, boolean soCompartilhar) {
+        // 1.11: outra cópia (o mesmo toque entregue em dobro) já mandou esta arte há menos de 20 s → não manda de novo
+        try {
+            android.content.SharedPreferences sp = getSharedPreferences("envio", MODE_PRIVATE);
+            String chave = f.getName();
+            long agora = System.currentTimeMillis();
+            synchronized (Main.class) {
+                // tentativa > 1 = o vigia desta mesma cópia tentando de novo: pode mandar
+                if (tentativa <= 1 && chave.equals(sp.getString("arq", "")) && agora - sp.getLong("em", 0) < 8000) {
+                    pulou = true;
+                    return true;   // a 1ª entrega já mandou; o Instagram segue com ela
+                }
+                sp.edit().putString("arq", chave).putLong("em", agora).commit();
+            }
+        } catch (Exception ignored) { }
         copiar(link);
         Uri uri;
         try {
             uri = FileProvider.getUriForFile(this, AUTH, f);
         } catch (Exception e) {
-            aviso("Erro na arte: " + e.getMessage()); finish(); return;
+            aviso("Erro na arte: " + e.getMessage()); finish(); return true;
         }
         grantUriPermission(IG, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
 
@@ -163,8 +245,24 @@ public class Main extends Activity {
         base.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
 
         boolean ok = false;
+        // 0) caminho OFICIAL da Meta para o Stories (funciona com o Instagram já aberto)
+        if (!soCompartilhar) {
+            try {
+                Intent o = new Intent("com.instagram.share.ADD_TO_STORY");
+                o.setPackage(IG);
+                o.setDataAndType(uri, tipo);
+                o.putExtra("source_application", FB_APP_ID);
+                o.putExtra("com.instagram.platform.extra.APPLICATION_ID", FB_APP_ID);
+                o.setClipData(ClipData.newRawUri("arte", uri));
+                o.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (getPackageManager().resolveActivity(o, 0) != null) {
+                    startActivity(o);
+                    ok = true;
+                }
+            } catch (Exception ignored) { }
+        }
         // 1) a tela de Stories do Instagram instalado (achada pelo nome, qualquer versão)
-        ActivityInfo story = telaStories(base);
+        ActivityInfo story = (ok || soCompartilhar) ? null : telaStories(base);
         if (story != null) {
             try {
                 Intent i = new Intent(base);
@@ -186,8 +284,7 @@ public class Main extends Activity {
                 ok = true;
             } catch (Exception ignored) { }
         }
-        if (!ok) aviso("O Instagram não abriu. Atualize o Instagram e tente de novo.");
-        finish();
+        return ok;
     }
 
     ActivityInfo telaStories(Intent base) {
@@ -281,6 +378,30 @@ public class Main extends Activity {
                     : Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
         } catch (Exception ignored) { }
         finish();
+    }
+
+    /** selo dentro da tela do app (some quando o Instagram abre por cima; não é aviso do Android) */
+    void selo(String s) {
+        try {
+            TextView tv = new TextView(this);
+            tv.setText(s);
+            tv.setTextColor(Color.WHITE);
+            tv.setTextSize(15);
+            int p = (int) (14 * getResources().getDisplayMetrics().density);
+            tv.setPadding(p * 2, p, p * 2, p);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xE6140A2E);
+            bg.setCornerRadius(p * 2);
+            tv.setBackground(bg);
+            FrameLayout f = new FrameLayout(this);
+            f.addView(tv, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+            setContentView(f);
+        } catch (Exception ignored) { }
+    }
+
+    void avisoCurto(String s) {
+        Toast.makeText(getApplicationContext(), s, Toast.LENGTH_SHORT).show();
     }
 
     void aviso(String s) {
