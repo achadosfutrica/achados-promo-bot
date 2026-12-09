@@ -45,6 +45,12 @@ import java.util.List;
  *    ainda está baixando a MESMA arte, não baixa tudo de novo (só reforça o aviso) — evita
  *    dois downloads ao mesmo tempo brigando pelo mesmo arquivo.
  *
+ * Stories Achados 1.10 (09/12)
+ *  - Câmera em vez da arte quando o Instagram ainda estava enviando o Stories anterior: agora a arte vai
+ *    pelo caminho OFICIAL da Meta (com.instagram.share.ADD_TO_STORY + ID do app "Histórias de Achados
+ *    Futrica" 1184200434028513), feito para funcionar com o Instagram já aberto. Se o Instagram não
+ *    aceitar esse caminho, usa o de antes automaticamente.
+ *
  * Stories Achados 1.9 (09/12): volta EXATAMENTE ao código da 1.7 (a 1.8 travou: não abria o Instagram).
  *
  * Stories Achados 1.7 (09/12)
@@ -91,6 +97,7 @@ public class Main extends Activity {
     static final String BASE = "https://stories-achados.oscarcarvalho47.workers.dev";
     static final String IG = "com.instagram.android";
     static final String AUTH = "br.com.achadosfutrica.stories.files";
+    static final String FB_APP_ID = "1184200434028513";   // app "Histórias de Achados Futrica" (Meta for Developers)
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private boolean foi = false;
@@ -214,8 +221,24 @@ public class Main extends Activity {
         base.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
 
         boolean ok = false;
+        // 0) caminho OFICIAL da Meta para o Stories (funciona com o Instagram já aberto)
+        if (!soCompartilhar) {
+            try {
+                Intent o = new Intent("com.instagram.share.ADD_TO_STORY");
+                o.setPackage(IG);
+                o.setDataAndType(uri, tipo);
+                o.putExtra("source_application", FB_APP_ID);
+                o.putExtra("com.instagram.platform.extra.APPLICATION_ID", FB_APP_ID);
+                o.setClipData(ClipData.newRawUri("arte", uri));
+                o.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (getPackageManager().resolveActivity(o, 0) != null) {
+                    startActivity(o);
+                    ok = true;
+                }
+            } catch (Exception ignored) { }
+        }
         // 1) a tela de Stories do Instagram instalado (achada pelo nome, qualquer versão)
-        ActivityInfo story = soCompartilhar ? null : telaStories(base);
+        ActivityInfo story = (ok || soCompartilhar) ? null : telaStories(base);
         if (story != null) {
             try {
                 Intent i = new Intent(base);
