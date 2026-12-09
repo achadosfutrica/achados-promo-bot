@@ -14,7 +14,13 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.widget.FrameLayout;
+import android.widget.TextView;
 import android.widget.Toast;
+import java.net.UnknownHostException;
 
 import androidx.core.content.FileProvider;
 
@@ -38,6 +44,13 @@ import java.util.List;
  *    funcionando e não tocar de novo; 2) se mesmo assim tocar de novo enquanto a primeira
  *    ainda está baixando a MESMA arte, não baixa tudo de novo (só reforça o aviso) — evita
  *    dois downloads ao mesmo tempo brigando pelo mesmo arquivo.
+ *
+ * Stories Achados 1.7 (09/12)
+ *  - "Unable to resolve host": a internet do celular piscou e as 3 tentativas (2 s no total) acabavam.
+ *    Agora são até 7 tentativas em ~15 s, e o erro sai em português.
+ *  - "Preparando o Stories…" ficava por cima do Instagram (era um aviso do Android, que continua
+ *    na tela depois que o app sai). Agora é um selo dentro da própria tela do app: some sozinho
+ *    no instante em que o Instagram abre.
  *
  * Stories Achados 1.6 (09/12)
  *  - "voltava pro Telegram só com o Copiado, tinha que tocar 2-3 vezes": na 1.5 o Instagram era
@@ -125,10 +138,11 @@ public class Main extends Activity {
             if (arte.length() > 1000) { abrir(arte, m[0], m[1]); return; }    // já baixada: abre na hora
         }
         baixandoId = id;
-        avisoCurto("Preparando o Stories…");   // 08/12: sem isso, a tela ficava parada e parecia travado
+        selo("Preparando o Stories…");   // 08/12: sem isso, a tela ficava parada e parecia travado
         new Thread(() -> {
             String erro = "";
-            for (int t = 1; t <= 3; t++) {
+            boolean semNet = false;
+            for (int t = 1; t <= 7; t++) {
                 try {
                     String[] r = baixar(BASE + "/i/" + id, getCacheDir(), "story_" + id,
                             lk -> ui.post(() -> copiar(lk)));                // copia o link já ao receber a resposta
@@ -138,11 +152,15 @@ public class Main extends Activity {
                     return;
                 } catch (Exception e) {
                     erro = String.valueOf(e.getMessage());
-                    try { Thread.sleep(500L * t); } catch (InterruptedException ignored) { }
+                    semNet = e instanceof UnknownHostException || e instanceof java.net.ConnectException
+                            || e instanceof java.net.SocketTimeoutException;
+                    if (t == 3) ui.post(() -> selo("Internet lenta, tentando de novo…"));
+                    try { Thread.sleep(Math.min(700L * t, 3000L)); } catch (InterruptedException ignored) { }
                 }
             }
-            final String msg = erro;
-            ui.post(() -> { baixandoId = null; aviso("Não consegui baixar a arte (" + msg + "). Toque de novo."); finish(); });
+            final String msg = semNet ? "Sem internet no celular agora. Confira a conexão e toque de novo."
+                    : "Não consegui baixar a arte (" + erro + "). Toque de novo.";
+            ui.post(() -> { baixandoId = null; aviso(msg); finish(); });
         }).start();
     }
 
@@ -311,6 +329,26 @@ public class Main extends Activity {
                     : Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
         } catch (Exception ignored) { }
         finish();
+    }
+
+    /** selo dentro da tela do app (some quando o Instagram abre por cima; não é aviso do Android) */
+    void selo(String s) {
+        try {
+            TextView tv = new TextView(this);
+            tv.setText(s);
+            tv.setTextColor(Color.WHITE);
+            tv.setTextSize(15);
+            int p = (int) (14 * getResources().getDisplayMetrics().density);
+            tv.setPadding(p * 2, p, p * 2, p);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xE6140A2E);
+            bg.setCornerRadius(p * 2);
+            tv.setBackground(bg);
+            FrameLayout f = new FrameLayout(this);
+            f.addView(tv, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+            setContentView(f);
+        } catch (Exception ignored) { }
     }
 
     void avisoCurto(String s) {
