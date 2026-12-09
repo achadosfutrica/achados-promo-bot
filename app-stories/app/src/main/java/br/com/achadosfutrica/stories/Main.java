@@ -45,6 +45,13 @@ import java.util.List;
  *    ainda está baixando a MESMA arte, não baixa tudo de novo (só reforça o aviso) — evita
  *    dois downloads ao mesmo tempo brigando pelo mesmo arquivo.
  *
+ * Stories Achados 1.13 (09/12) — revisão linha a linha
+ *  - Download: as cópias do app gravavam no MESMO arquivo temporário (story_<id>.tmp) ao mesmo tempo e uma
+ *    estragava a outra (o servidor via 3 downloads por toque). Agora cada download tem o seu temporário e a
+ *    arte pronta nunca é apagada/trocada (o Instagram pode estar lendo).
+ *  - Link: era copiado 3 vezes por toque (3 avisos "Copiado."). Agora 1 vez.
+ *  - (No servidor: a página do link não abre mais o app pela 2ª vez quando o Telegram já abriu.)
+ *
  * Stories Achados 1.12 (09/12)
  *  - Vídeo 12:39 (P20488): 1º toque mostrou "Preparando" 2x, "Copiado." e o Instagram NÃO abriu; 2º toque
  *    nada; só o 3º abriu. Causa: a 2ª entrega do mesmo toque FECHAVA o Instagram (killBackgroundProcesses)
@@ -202,8 +209,13 @@ public class Main extends Activity {
 
     interface AoLink { void link(String l); }
 
+    static String copiado = "";
+    static long copiadoEm = 0;
     void copiar(String link) {
         if (link == null || link.isEmpty()) return;
+        long ag = System.currentTimeMillis();
+        if (link.equals(copiado) && ag - copiadoEm < 10000) return;   // 1.13: 1 "Copiado." por toque
+        copiado = link; copiadoEm = ag;
         try {
             ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("link", link));
         } catch (Exception ignored) { }
@@ -354,7 +366,7 @@ public class Main extends Activity {
         String link = c.getHeaderField("x-link");
         link = link == null ? "" : URLDecoder.decode(link, "UTF-8").replace("\n", "");
         if (aoLink != null && !link.isEmpty()) aoLink.link(link);
-        File dest = new File(dir, nome + ext(tipo)), tmp = new File(dir, nome + ".tmp");
+        File dest = new File(dir, nome + ext(tipo)), tmp = new File(dir, nome + "." + System.nanoTime() + ".tmp");
         long tot = 0;
         try (InputStream in = c.getInputStream(); FileOutputStream o = new FileOutputStream(tmp)) {
             byte[] buf = new byte[65536];
@@ -362,8 +374,10 @@ public class Main extends Activity {
             while ((n = in.read(buf)) > 0) { o.write(buf, 0, n); tot += n; }
         }
         if (tot < 1000) { tmp.delete(); throw new Exception("arte vazia"); }
-        dest.delete();
-        if (!tmp.renameTo(dest)) throw new Exception("não salvou a arte");
+        synchronized (Main.class) {
+            if (dest.length() > 1000) tmp.delete();               // já existe pronta (outra cópia baixou): usa ela
+            else if (!tmp.renameTo(dest)) { tmp.delete(); throw new Exception("não salvou a arte"); }
+        }
         return new String[]{tipo, link.replace("\n", ""), dest.getAbsolutePath()};
     }
 
