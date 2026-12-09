@@ -446,8 +446,8 @@
    "t": 1796767534.5841818
   }
  },
- "cmd_ultimo": 2191511,
- "contagem_dia": 320,
+ "cmd_ultimo": 2191584,
+ "contagem_dia": 321,
  "cupom_min": {
   "02MELI": {
    "min": 159.0,
@@ -742,6 +742,12 @@
    "t": 1796777563.928946,
    "tipo": "percent",
    "valor": 15.0
+  },
+  "MELI81": {
+   "min": 199.0,
+   "t": 1796785215.1707907,
+   "tipo": "fixed",
+   "valor": 40.0
   },
   "MELIB5": {
    "min": 119.0,
@@ -1365,6 +1371,10 @@
   "apromodaluh:160699": {
    "r": "pulado:atrasado na fila",
    "t": 1796777631
+  },
+  "bug:nerdofertas:159059": {
+   "r": "bug_avisado",
+   "t": 1796783784
   },
   "bug:promotom:117169": {
    "r": "bug_avisado",
@@ -1994,6 +2004,14 @@
    "r": "cad_verificado",
    "t": 1796781382
   },
+  "cad:fumotom:58074": {
+   "r": "cad_verificado",
+   "t": 1796783781
+  },
+  "cad:fumotom:58075": {
+   "r": "cad_verificado",
+   "t": 1796784381
+  },
   "cad:gatunopromos:140462": {
    "r": "cad_verificado",
    "t": 1796766163
@@ -2382,6 +2400,38 @@
    "r": "cad_verificado",
    "t": 1796782685
   },
+  "cad:gatunopromos:140559": {
+   "r": "cad_verificado",
+   "t": 1796783784
+  },
+  "cad:gatunopromos:140560": {
+   "r": "cad_verificado",
+   "t": 1796783784
+  },
+  "cad:gatunopromos:140561": {
+   "r": "cad_verificado",
+   "t": 1796783784
+  },
+  "cad:gatunopromos:140562": {
+   "r": "cad_verificado",
+   "t": 1796784384
+  },
+  "cad:gatunopromos:140563": {
+   "r": "cad_verificado",
+   "t": 1796784384
+  },
+  "cad:gatunopromos:140564": {
+   "r": "cad_verificado",
+   "t": 1796784384
+  },
+  "cad:gatunopromos:140565": {
+   "r": "cad_verificado",
+   "t": 1796784985
+  },
+  "cad:gatunopromos:140566": {
+   "r": "cad_verificado",
+   "t": 1796784985
+  },
   "cad:gtofertas:196673": {
    "r": "cad_verificado",
    "t": 1796766163
@@ -2746,6 +2796,10 @@
    "r": "cad_verificado",
    "t": 1796781382
   },
+  "cad:juaocupons:28802": {
+   "r": "cad_verificado",
+   "t": 1796783781
+  },
   "cad:lapromotion:122141": {
    "r": "cad_verificado",
    "t": 1796766163
@@ -3101,6 +3155,22 @@
   "cad:nerdofertas:159058": {
    "r": "cad_verificado",
    "t": 1796782685
+  },
+  "cad:nerdofertas:159059": {
+   "r": "cad_verificado",
+   "t": 1796783784
+  },
+  "cad:nerdofertas:159060": {
+   "r": "cad_verificado",
+   "t": 1796783784
+  },
+  "cad:nerdofertas:159061": {
+   "r": "cad_verificado",
+   "t": 1796784384
+  },
+  "cad:nerdofertas:159062": {
+   "r": "cad_verificado",
+   "t": 1796784384
   },
   "cad:ofertasmachomoda:6903": {
    "r": "cad_verificado",
@@ -3554,6 +3624,18 @@
    "r": "cad_verificado",
    "t": 1796781382
   },
+  "cad:pincei:377832": {
+   "r": "cad_verificado",
+   "t": 1796783781
+  },
+  "cad:pincei:377833": {
+   "r": "cad_verificado",
+   "t": 1796784381
+  },
+  "cad:pincei:377834": {
+   "r": "cad_verificado",
+   "t": 1796784982
+  },
   "cad:pobregram:47142": {
    "r": "cad_verificado",
    "t": 1796766163
@@ -3986,6 +4068,14 @@
    "r": "cad_verificado",
    "t": 1796781382
   },
+  "cad:promotom:117169": {
+   "r": "cad_verificado",
+   "t": 1796783781
+  },
+  "cad:promotom:117170": {
+   "r": "cad_verificado",
+   "t": 1796783781
+  },
   "cad:promotop:263687": {
    "r": "cad_verificado",
    "t": 1796766163
@@ -4017,6 +4107,10 @@
   "cad:promotop:263694": {
    "r": "cad_verificado",
    "t": 1796777628
+  },
+  "cad:promotop:263695": {
+   "r": "cad_verificado",
+   "t": 1796783784
   },
   "cad:teniscertocupons:66881": {
    "r": "cad_verificado",
@@ -4442,6 +4536,10 @@
    "r": "cad_verificado",
    "t": 1796781385
   },
+  "cad:xetdaspromocoes:100487": {
+   "r": "cad_verificado",
+   "t": 1796783784
+  },
   "fumotom:58008": {
    "r": "pulado:atrasado na fila",
    "t": 1796766172
@@ -4614,6 +4712,14 @@
    "r": "pulado:texto bloqueado: usado",
    "t": 1796782056
   },
+  "fumotom:58074": {
+   "r": "gerado",
+   "t": 1796783861
+  },
+  "fumotom:58075": {
+   "r": "pulado:periferico de PC",
+   "t": 1796784386
+  },
   "iuriindica:128066": {
    "r": "pulado:atrasado na fila",
    "t": 1796772091
@@ -4666,6 +4772,10 @@
    "r": "duplicado",
    "t": 1796782569
   },
+  "iuriindica:128079": {
+   "r": "falha",
+   "t": 1796785169
+  },
   "iuriindica:128080": {
    "r": "pulado:periferico de PC",
    "t": 1796782058
@@ -4689,6 +4799,14 @@
   "juaocupons:28800": {
    "r": "pulado:sem preco",
    "t": 1796778128
+  },
+  "juaocupons:28801": {
+   "r": "falha",
+   "t": 1796785176
+  },
+  "juaocupons:28802": {
+   "r": "pulado:sem preco",
+   "t": 1796783786
   },
   "link:https://amzn.to/3YeTytk": {
    "r": "falha",
@@ -4745,6 +4863,10 @@
   "link:https://produto.mercadolivre.com.br/MLB-5709835758-calca-jeans-cargo-masculina-streetwear-cinza-grafite-nf-_JM": {
    "r": "gerado",
    "t": 1796773396
+  },
+  "link:https://s.shopee.com.br/1LhxeAcGTS": {
+   "r": "falha",
+   "t": 1796785169
   },
   "link:https://shopee.com.br/Colchao-Inflavel-Casal-QUEEN-Premium-Preto-c-Bomba-Embutida-Bolsa-Bestway-i.1316514850.23597992745?gads_t_sig=gqRjZGVrxHCFomtpsTE0MjUxOnRzc19zZGtfa2V5omt20QACpGFsZ2_SAAAAZKNkZWvAomN0xEAAAAAM31JqtUoXAQ6t661YDwbEuEXxXXs0wOWI8zgVC6SnOgWZ6_nwozyqAcOpVBQS7VhSs0jUQRTWFahOt3GxqmNpcGhlcnRleHTE1AAAAAwQNS-IHKlzKYgEwpb_CPZU5lUx5a6c5jf9eYu34X7qyFBhau7I3GrKss1qSt9vLEi-3cy5109WQn74zHrpNvJNexH_2J98xA7KnN40-EkO2mryRd4A258b2Tl4hX3ZBxNUcESoxe80GbzovlkPLatxpZtOY6zN58bHMokFtqqMjK3qFpBGKpFESOr11jWNW3H2BtitVLS92_S6oFUawthnrMe6jBdrw1xqtD8qcO-4DvV4-gF8si53QCeqysN9PTADv_psYmFUti-BcpBDWHtw&mmp_pid=an_18376710595&uls_trackid=57ap3jh003h0&utm_campaign=id_2bc55f92f5355fa0&utm_content=JANA----&utm_medium=affiliates&utm_source=an_18376710595&utm_term=fyw5szkuv79j": {
    "r": "gerado",
@@ -4902,6 +5024,10 @@
    "r": "falha",
    "t": 1796782666
   },
+  "link:https://www.amazon.com.br/dp/B07H3GFJJ2": {
+   "r": "gerado",
+   "t": 1796783861
+  },
   "link:https://www.amazon.com.br/dp/B07HM62BR7": {
    "r": "gerado",
    "t": 1796767556
@@ -5054,9 +5180,17 @@
    "r": "gerado",
    "t": 1796770268
   },
+  "link:https://www.amazon.com.br/promotion/psp/AZTJNCWXZ1J9D?redirectAsin=B07DHS6SS6&redirectMerchantId=A1ZZFT5FULY4LN&tag=promodacla002-20&linkCode=ll1&language=pt-BR&ascsubtag=srctok-24251d6fd6da6d4b&btn_type=ss&btn_ref=srctok-24251d6fd6da6d4b": {
+   "r": "falha",
+   "t": 1796785176
+  },
   "link:https://www.centauro.com.br/camiseta-nike-m-nk-df-std-flex-9976U3.html": {
    "r": "falha",
    "t": 1796782859
+  },
+  "link:https://www.efacil.com.br/loja/produto/cadeira-iso-pp-rp-longarina-3-lugares-preta-pmkp005966000102-00052/": {
+   "r": "falha",
+   "t": 1796784568
   },
   "link:https://www.epocacosmeticos.com.br/rose-passion-jimmy-choo-perfume-feminino-eau-de-parfum/p?idsku=77784": {
    "r": "gerado",
@@ -6118,6 +6252,18 @@
    "r": "pulado:sem preco",
    "t": 1796782164
   },
+  "pincei:377832": {
+   "r": "pulado:so cupom (ignorado)",
+   "t": 1796783813
+  },
+  "pincei:377833": {
+   "r": "pulado:so cupom (ignorado)",
+   "t": 1796784414
+  },
+  "pincei:377834": {
+   "r": "pulado:so cupom (ignorado)",
+   "t": 1796785014
+  },
   "promosdaluh:334090": {
    "r": "falha",
    "t": 1796772258
@@ -6466,9 +6612,21 @@
    "r": "pulado:periferico de PC",
    "t": 1796772258
   },
+  "promotom:117167": {
+   "r": "falha",
+   "t": 1796784568
+  },
   "promotom:117168": {
    "r": "duplicado",
    "t": 1796782609
+  },
+  "promotom:117169": {
+   "r": "pulado:sem preco",
+   "t": 1796783786
+  },
+  "promotom:117170": {
+   "r": "pulado:sem preco",
+   "t": 1796783786
   },
   "teniscertocupons:66877": {
    "r": "pulado:atrasado na fila",
@@ -6528,7 +6686,7 @@
   "resumo": true,
   "trava": true
  },
- "link_destravar": "https://www.mercadolivre.com.br/social/pp20250311151339?matt_word=pp20250311151339&matt_tool=70540603&forceInApp=true&ref=BFJsRA9tJUEjWASZ%2F%2BGgxFXuAQDBv2FB0Eh8Uno3XuBAix9%2BhGV45ukk%2F9qEGzWuZSHY44j5WSi%2B8c6ov%2FAQPUsmK3g%2FGNpsVgDwDJwNZ5uM314wwSm5UVHwADIFOgvAAVeJMjaBbW%2FykW9GorzArDOhpweu8cTMZntI9wKKXSErOJ9T%2BcWpEXo%2Fz5k66G6AcN0K1Zc%3D",
+ "link_destravar": "https://www.amazon.com.br/dp/B07H3GFJJ2",
  "perfil": {
   "faixas": [
    624,
@@ -15475,41 +15633,33 @@
     "lugares",
     "sofa"
    ]
+  },
+  {
+   "ids": [
+    "B07H3GFJJ2"
+   ],
+   "p": 116.0,
+   "t": 1796783813,
+   "w": [
+    "core",
+    "dpis",
+    "gamer",
+    "hyperx",
+    "mc004b",
+    "mouse",
+    "pulsefire",
+    "rgb"
+   ]
   }
  ],
  "resumo_dia": "2026-12-08",
- "retry": [
-  {
-   "canal": "iuriindica",
-   "id": 128079,
-   "n": 1,
-   "quando": 1796783038.25635,
-   "t": 1796782558.2563493,
-   "txt": "Smart TV SEMP S62R 55\" LED 4K UHD Roku TV HDR10 Dolby Audio - Bivolt\n\nRESGATE TODOS CUPONS DESSA PAGINA: https://s.shopee.com.br/1LhxeAcGTS\n\n💵  R$ 2009\n✅  https://s.shopee.com.br/5fqwo8QeIK?lp=aff\n\n🤑 Grupos de promoções: https://iuriindica.com.br"
-  },
-  {
-   "canal": "juaocupons",
-   "id": 28801,
-   "n": 1,
-   "quando": 1796783154.020632,
-   "t": 1796782674.0206318,
-   "txt": "🔥 Cupom Amazon em Selecionados\n\n🏷️ Compre 3 por R$ 21,30\n\n✔️ Lista: https://link.amazon/B01PjJogD\n\n🔗 Torne-se Prime (30 dias de teste Grátis)\nhttps://amzlink.to/az0Od0e73begY"
-  },
-  {
-   "canal": "promotom",
-   "id": 117167,
-   "n": 2,
-   "quando": 1796784150.4284544,
-   "t": 1796781373.661859,
-   "txt": "Cadeira Iso Pp Rp Longarina 3 Lugares Preta\n\nR$ 115\n\n1 https://tidd.ly/4CUflsM\n2 https://tidd.ly/4BeFKzM\n\n-Anúncio"
-  }
- ],
+ "retry": [],
  "tentativas": {
   "apromodaluh:160631": 1,
   "apromodaluh:160673": 2,
   "apromodaluh:160696": 2,
-  "iuriindica:128079": 1,
-  "juaocupons:28801": 1,
+  "iuriindica:128079": 2,
+  "juaocupons:28801": 2,
   "pincei:377797": 2,
   "pincei:377805": 2,
   "pincei:377816": 2,
@@ -15519,8 +15669,8 @@
   "teniscertocupons:66881": 2
  },
  "tpl_ultimo": 2032135,
- "ult_aviso_awin": 1796596724.9975147,
- "ult_ciclo": 1796783772.7038062,
+ "ult_aviso_awin": 1796785176.9496832,
+ "ult_ciclo": 1796785176.9624767,
  "ultimo_id": {
   "apromodaluh": 160699,
   "cadonly:babypromokids": 72768,
@@ -15528,30 +15678,30 @@
   "cadonly:camisasechuteirasofertas": 20593,
   "cadonly:ctofertaseletroetv": 24399,
   "cadonly:eletrodicasgb": 30344,
-  "cadonly:gatunopromos": 140558,
+  "cadonly:gatunopromos": 140566,
   "cadonly:gtofertas": 196752,
   "cadonly:homemcheiroso": 5913,
   "cadonly:lapromotion": 122170,
   "cadonly:mercaguiga": 24251,
-  "cadonly:nerdofertas": 159058,
+  "cadonly:nerdofertas": 159062,
   "cadonly:ofertasmachomoda": 6905,
   "cadonly:pobregram": 47165,
   "cadonly:promobrinquedo": 18081,
   "cadonly:promocaozinha": 73920,
   "cadonly:promocasinha": 144118,
   "cadonly:promodelivro": 33569,
-  "cadonly:promotop": 263694,
+  "cadonly:promotop": 263695,
   "cadonly:urubupromo": 44997,
   "cadonly:urubutenis": 2690,
-  "cadonly:xetdaspromocoes": 100486,
-  "fumotom": 58073,
+  "cadonly:xetdaspromocoes": 100487,
+  "fumotom": 58075,
   "iuriindica": 128080,
-  "juaocupons": 28801,
+  "juaocupons": 28802,
   "pechinchou": 244918,
   "perfumepromo": 10497,
-  "pincei": 377831,
+  "pincei": 377834,
   "promosdaluh": 334188,
-  "promotom": 117168,
+  "promotom": 117170,
   "teniscertocupons": 66890,
   "teste": 1795214930
  }
