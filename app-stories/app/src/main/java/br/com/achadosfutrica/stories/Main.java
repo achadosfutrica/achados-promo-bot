@@ -45,12 +45,7 @@ import java.util.List;
  *    ainda está baixando a MESMA arte, não baixa tudo de novo (só reforça o aviso) — evita
  *    dois downloads ao mesmo tempo brigando pelo mesmo arquivo.
  *
- * Stories Achados 1.8 (09/12)
- *  - "Abriu a câmera": o Android às vezes entrega o MESMO toque 2-3 vezes ao app (o registro mostrou
- *    3 downloads por toque). O 2º/3º toque fechava o Instagram que estava abrindo e/ou mandava outra
- *    arte por cima (e apagava o arquivo que o Instagram estava lendo) → câmera. Agora o mesmo post
- *    é ignorado enquanto ainda está abrindo (e 3 s depois), o arquivo pronto nunca é apagado, e o link é copiado 1 vez só.
- *  - Espera depois de fechar o Instagram: de 1 s para 0,5 s.
+ * Stories Achados 1.9 (09/12): volta EXATAMENTE ao código da 1.7 (a 1.8 travou: não abria o Instagram).
  *
  * Stories Achados 1.7 (09/12)
  *  - "Unable to resolve host": a internet do celular piscou e as 3 tentativas (2 s no total) acabavam.
@@ -100,7 +95,6 @@ public class Main extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private boolean foi = false;
     private String baixandoId = null;   // 08/12: id que já está baixando (evita 2 downloads da mesma arte ao mesmo tempo)
-    static String ultId = ""; static long ultEm = 0; static volatile boolean andamento = false;   // 1.8
     private long mortoEm = 0;           // 1.6: quando o Instagram em segundo plano foi fechado
     private boolean naFrente = false;   // 1.6: esta tela ainda está na frente (o Instagram não apareceu)
     private int tentativa = 0;
@@ -108,8 +102,7 @@ public class Main extends Activity {
 
     @Override protected void onResume() { super.onResume(); naFrente = true; }
     @Override protected void onPause() { super.onPause(); naFrente = false; }
-    @Override protected void onStop() { super.onStop(); if (foi) { andamento = false; ui.removeCallbacksAndMessages(null); finish(); } }
-    @Override protected void onDestroy() { super.onDestroy(); if (isFinishing()) { andamento = false; ultEm = Math.max(ultEm, System.currentTimeMillis() - 2000); } }
+    @Override protected void onStop() { super.onStop(); if (foi) { ui.removeCallbacksAndMessages(null); finish(); } }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -129,17 +122,6 @@ public class Main extends Activity {
         if (id == null) { abrirConfiguracao(); return; }
         if (!temInstagram()) { aviso("O Instagram não está instalado."); finish(); return; }
 
-        // 1.8: o mesmo post já foi tratado agora há pouco (toque entregue em dobro): ignora por completo,
-        // sem fechar o Instagram que está abrindo e sem mandar a arte de novo
-        synchronized (Main.class) {
-            long agora = System.currentTimeMillis();
-            // em andamento (baixando/abrindo o Instagram) ou repetido em menos de 3 s = mesmo toque entregue em dobro
-            if (id.equals(ultId) && (andamento || agora - ultEm < 3000)) {
-                if (!foi && baixandoId == null) finish();
-                return;
-            }
-            ultId = id; ultEm = agora; andamento = true;
-        }
         if (id.equals(baixandoId)) {
             // 08/12: já está baixando esta mesma arte (toque repetido enquanto espera) — só reforça o aviso, não baixa de novo
             return;
@@ -186,10 +168,8 @@ public class Main extends Activity {
 
     interface AoLink { void link(String l); }
 
-    static String copiado = "";
     void copiar(String link) {
-        if (link == null || link.isEmpty() || link.equals(copiado)) return;   // 1.8: copia 1 vez só ("Copiado." 1 vez)
-        copiado = link;
+        if (link == null || link.isEmpty()) return;
         try {
             ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("link", link));
         } catch (Exception ignored) { }
@@ -201,7 +181,7 @@ public class Main extends Activity {
         foi = true;
         copiar(link);
         fA = f; tA = tipo; lA = link;
-        long espera = Math.max(0, 500 - (System.currentTimeMillis() - mortoEm));   // 0,5 s depois do fechamento
+        long espera = Math.max(0, 1000 - (System.currentTimeMillis() - mortoEm));   // 1 s depois do fechamento
         ui.postDelayed(this::enviar, espera);
     }
 
@@ -306,7 +286,7 @@ public class Main extends Activity {
         String link = c.getHeaderField("x-link");
         link = link == null ? "" : URLDecoder.decode(link, "UTF-8").replace("\n", "");
         if (aoLink != null && !link.isEmpty()) aoLink.link(link);
-        File dest = new File(dir, nome + ext(tipo)), tmp = new File(dir, nome + "." + System.nanoTime() + ".tmp");
+        File dest = new File(dir, nome + ext(tipo)), tmp = new File(dir, nome + ".tmp");
         long tot = 0;
         try (InputStream in = c.getInputStream(); FileOutputStream o = new FileOutputStream(tmp)) {
             byte[] buf = new byte[65536];
@@ -314,8 +294,8 @@ public class Main extends Activity {
             while ((n = in.read(buf)) > 0) { o.write(buf, 0, n); tot += n; }
         }
         if (tot < 1000) { tmp.delete(); throw new Exception("arte vazia"); }
-        if (dest.length() > 1000) tmp.delete();                       // 1.8: já existe pronta: não apaga (o Instagram pode estar lendo)
-        else if (!tmp.renameTo(dest)) { tmp.delete(); throw new Exception("não salvou a arte"); }
+        dest.delete();
+        if (!tmp.renameTo(dest)) throw new Exception("não salvou a arte");
         return new String[]{tipo, link.replace("\n", ""), dest.getAbsolutePath()};
     }
 
