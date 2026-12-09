@@ -45,6 +45,13 @@ import java.util.List;
  *    ainda está baixando a MESMA arte, não baixa tudo de novo (só reforça o aviso) — evita
  *    dois downloads ao mesmo tempo brigando pelo mesmo arquivo.
  *
+ * Stories Achados 1.12 (09/12)
+ *  - Vídeo 12:39 (P20488): 1º toque mostrou "Preparando" 2x, "Copiado." e o Instagram NÃO abriu; 2º toque
+ *    nada; só o 3º abriu. Causa: a 2ª entrega do mesmo toque FECHAVA o Instagram (killBackgroundProcesses)
+ *    que a 1ª tinha acabado de abrir. Agora o Instagram só é fechado 1 vez por post (15 s): a entrega
+ *    repetida nunca fecha o Instagram. E a trava de repetição caiu de 8 s para 4 s (o 2º toque de
+ *    verdade, se precisar, funciona).
+ *
  * Stories Achados 1.11 (09/12)
  *  - "Descarte a mídia existente" / câmera: o servidor e o vídeo confirmaram que CADA toque abre o app
  *    2 vezes (o Telegram passa pelo navegador, que entrega o link em dobro). As duas cópias mandavam a arte
@@ -142,8 +149,22 @@ public class Main extends Activity {
         foi = false;
         tentativa = 0;
         // 1.6: fecha já o Instagram que ficou em segundo plano (Stories antigo na memória), bem antes de abrir
-        try { ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).killBackgroundProcesses(IG); } catch (Exception ignored) { }
-        mortoEm = System.currentTimeMillis();
+        // 1.12: fecha só 1 vez por post. A entrega repetida do mesmo toque NÃO fecha o Instagram que a 1ª abriu.
+        boolean fechar = true;
+        try {
+            android.content.SharedPreferences sp = getSharedPreferences("envio", MODE_PRIVATE);
+            synchronized (Main.class) {
+                long ag = System.currentTimeMillis();
+                if (id.equals(sp.getString("fechouId", "")) && ag - sp.getLong("fechouEm", 0) < 15000) fechar = false;
+                else sp.edit().putString("fechouId", id).putLong("fechouEm", ag).commit();
+            }
+        } catch (Exception ignored) { }
+        if (fechar) {
+            try { ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).killBackgroundProcesses(IG); } catch (Exception ignored) { }
+            mortoEm = System.currentTimeMillis();
+        } else {
+            mortoEm = 0;   // não espera nada
+        }
 
         limparAntigos();
         final File meta = new File(getCacheDir(), "story_" + id + ".txt");   // linha 1: tipo, linha 2: link
@@ -222,7 +243,7 @@ public class Main extends Activity {
             long agora = System.currentTimeMillis();
             synchronized (Main.class) {
                 // tentativa > 1 = o vigia desta mesma cópia tentando de novo: pode mandar
-                if (tentativa <= 1 && chave.equals(sp.getString("arq", "")) && agora - sp.getLong("em", 0) < 8000) {
+                if (tentativa <= 1 && chave.equals(sp.getString("arq", "")) && agora - sp.getLong("em", 0) < 4000) {
                     pulou = true;
                     return true;   // a 1ª entrega já mandou; o Instagram segue com ela
                 }
