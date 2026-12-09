@@ -39,6 +39,14 @@ import java.util.List;
  *    ainda está baixando a MESMA arte, não baixa tudo de novo (só reforça o aviso) — evita
  *    dois downloads ao mesmo tempo brigando pelo mesmo arquivo.
  *
+ * Stories Achados 1.6 (09/12)
+ *  - "voltava pro Telegram só com o Copiado, tinha que tocar 2-3 vezes": na 1.5 o Instagram era
+ *    fechado só 0,4 s antes de abrir, e às vezes o fechamento derrubava o Instagram que acabava de abrir.
+ *    Agora o fechamento acontece logo no toque, e o Instagram só abre 1 s depois (sem corrida).
+ *  - Vigia: se 4 s depois o Instagram não apareceu por cima, o app tenta de novo sozinho
+ *    (2ª vez igual, 3ª vez pelo compartilhar só do Instagram). Não precisa mais tocar de novo.
+ *  - Aviso "Preparando" curto (não fica em cima do Instagram).
+ *
  * Stories Achados 1.5 (07/12)
  *  - Arte não carregava (editor preto só com a figurinha) / "Descarte a mídia existente": o Instagram
  *    guardava na memória o Stories anterior. Agora o app encerra o Instagram que ficou em segundo plano
@@ -72,6 +80,14 @@ public class Main extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private boolean foi = false;
     private String baixandoId = null;   // 08/12: id que já está baixando (evita 2 downloads da mesma arte ao mesmo tempo)
+    private long mortoEm = 0;           // 1.6: quando o Instagram em segundo plano foi fechado
+    private boolean naFrente = false;   // 1.6: esta tela ainda está na frente (o Instagram não apareceu)
+    private int tentativa = 0;
+    private File fA; private String tA, lA;
+
+    @Override protected void onResume() { super.onResume(); naFrente = true; }
+    @Override protected void onPause() { super.onPause(); naFrente = false; }
+    @Override protected void onStop() { super.onStop(); if (foi) { ui.removeCallbacksAndMessages(null); finish(); } }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -93,10 +109,13 @@ public class Main extends Activity {
 
         if (id.equals(baixandoId)) {
             // 08/12: já está baixando esta mesma arte (toque repetido enquanto espera) — só reforça o aviso, não baixa de novo
-            aviso("Preparando o Stories, um instante…");
             return;
         }
         foi = false;
+        tentativa = 0;
+        // 1.6: fecha já o Instagram que ficou em segundo plano (Stories antigo na memória), bem antes de abrir
+        try { ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).killBackgroundProcesses(IG); } catch (Exception ignored) { }
+        mortoEm = System.currentTimeMillis();
 
         limparAntigos();
         final File meta = new File(getCacheDir(), "story_" + id + ".txt");   // linha 1: tipo, linha 2: link
@@ -106,7 +125,7 @@ public class Main extends Activity {
             if (arte.length() > 1000) { abrir(arte, m[0], m[1]); return; }    // já baixada: abre na hora
         }
         baixandoId = id;
-        aviso("Preparando o Stories, um instante…");   // 08/12: sem isso, a tela ficava parada e parecia travado
+        avisoCurto("Preparando o Stories…");   // 08/12: sem isso, a tela ficava parada e parecia travado
         new Thread(() -> {
             String erro = "";
             for (int t = 1; t <= 3; t++) {
@@ -141,18 +160,30 @@ public class Main extends Activity {
         if (foi) return;
         foi = true;
         copiar(link);
-        // fecha o Instagram que ficou em segundo plano (com Stories antigo na memória)
-        try { ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).killBackgroundProcesses(IG); } catch (Exception ignored) { }
-        ui.postDelayed(() -> enviar(f, tipo, link), 400);
+        fA = f; tA = tipo; lA = link;
+        long espera = Math.max(0, 1000 - (System.currentTimeMillis() - mortoEm));   // 1 s depois do fechamento
+        ui.postDelayed(this::enviar, espera);
     }
 
-    void enviar(File f, String tipo, String link) {
+    /** abre o Instagram e vigia: se ele não aparecer por cima em 4 s, tenta de novo (até 3 vezes). */
+    void enviar() {
+        tentativa++;
+        boolean ok = enviar(fA, tA, lA, tentativa >= 3);
+        if (!ok) { aviso("O Instagram não abriu. Atualize o Instagram e tente de novo."); finish(); return; }
+        ui.postDelayed(() -> {
+            if (!naFrente || isFinishing()) return;          // o Instagram apareceu: esta tela já saiu
+            if (tentativa < 3) enviar();
+            else { aviso("O Instagram não abriu. Toque de novo em Postar no Stories."); finish(); }
+        }, 4000);
+    }
+
+    boolean enviar(File f, String tipo, String link, boolean soCompartilhar) {
         copiar(link);
         Uri uri;
         try {
             uri = FileProvider.getUriForFile(this, AUTH, f);
         } catch (Exception e) {
-            aviso("Erro na arte: " + e.getMessage()); finish(); return;
+            aviso("Erro na arte: " + e.getMessage()); finish(); return true;
         }
         grantUriPermission(IG, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
 
@@ -164,7 +195,7 @@ public class Main extends Activity {
 
         boolean ok = false;
         // 1) a tela de Stories do Instagram instalado (achada pelo nome, qualquer versão)
-        ActivityInfo story = telaStories(base);
+        ActivityInfo story = soCompartilhar ? null : telaStories(base);
         if (story != null) {
             try {
                 Intent i = new Intent(base);
@@ -186,8 +217,7 @@ public class Main extends Activity {
                 ok = true;
             } catch (Exception ignored) { }
         }
-        if (!ok) aviso("O Instagram não abriu. Atualize o Instagram e tente de novo.");
-        finish();
+        return ok;
     }
 
     ActivityInfo telaStories(Intent base) {
@@ -281,6 +311,10 @@ public class Main extends Activity {
                     : Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
         } catch (Exception ignored) { }
         finish();
+    }
+
+    void avisoCurto(String s) {
+        Toast.makeText(getApplicationContext(), s, Toast.LENGTH_SHORT).show();
     }
 
     void aviso(String s) {
