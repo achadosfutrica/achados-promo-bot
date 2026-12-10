@@ -16,7 +16,11 @@ Regras do aviso:
   - preco do canal <= seu menor preco  -> avisa ("ABAIXO" ou "IGUAL" ao seu menor);
   - IGUAL ao seu menor que voce postou nas ultimas 24 h -> nao avisa (voce acabou de postar);
   - o mesmo produto so avisa de novo se aparecer AINDA MAIS BARATO (12 h).
-Tudo em memoria e em segundo plano: nunca segura o ciclo do robo.
+Tudo em memoria e em segundo plano -- EXCETO _AVISADOS (quem ja foi avisado e quando), que agora tambem e
+salvo em est.d["precos_avisados"] (10/12). Sem isso, a cada reinicio do processo (o robo se relanca
+sozinho a cada ~5h30 de dia e a cada 30 min de madrugada) a lista de "ja avisei esse produto" voltava
+vazia, e a janela de 12h prometida acima nunca durava as 12h de verdade -- por isso a mesma dica podia
+sair repetida varias vezes no dia.
 """
 import json
 import os
@@ -40,6 +44,7 @@ _PTR = {}
 _FILA = queue.Queue(maxsize=200)
 _THREAD = {"t": None}
 _AVISADOS = {}
+_AVISADOS_CARREGADO = {"ok": False}
 _VISTOS = set()
 
 
@@ -292,6 +297,28 @@ def media_recente(texto, dias=30, minimo=2):
     return sum(precos) / len(precos), len(precos)
 
 
+def _carregar_avisados(est, agora):
+    """10/12: traz _AVISADOS de est.d["precos_avisados"] (so na primeira vez do processo). Sem isso, o
+    robo 'esquecia' quem ja tinha avisado toda vez que reiniciava, e repetia a mesma dica."""
+    if _AVISADOS_CARREGADO["ok"]:
+        return
+    _AVISADOS_CARREGADO["ok"] = True
+    limite = agora - 24 * 3600
+    for k, v in (est.d.get("precos_avisados") or {}).items():
+        try:
+            preco, ts = float(v[0]), float(v[1])
+        except Exception:  # noqa
+            continue
+        if ts >= limite:
+            _AVISADOS[k] = (preco, ts)
+
+
+def _salvar_avisados(est, agora):
+    """10/12: grava _AVISADOS em est.d (quem roda depois de conferir() ja chama est.salvar())."""
+    limite = agora - 24 * 3600
+    est.d["precos_avisados"] = {k: [v[0], v[1]] for k, v in _AVISADOS.items() if v[1] >= limite}
+
+
 def _brl(v):
     s = "%.2f" % v
     inteiro, cent = s.split(".")
@@ -346,6 +373,8 @@ def _trabalhar():
 def conferir(posts_por_canal, cfg, est, log=print, agora=None):
     """Compara os posts novos com o seu historico e enfileira os avisos. Volta na hora."""
     pc = cfg.get("menor_preco") or {}
+    agora = agora or time.time()
+    _carregar_avisados(est, agora)
     if not pc.get("ligado", True) or not _IDX["k"]:
         return 0
     if not all(_destino()):
@@ -355,7 +384,6 @@ def conferir(posts_por_canal, cfg, est, log=print, agora=None):
         t = threading.Thread(target=_trabalhar, name="alerta_menor_preco", daemon=True)
         t.start()
         _THREAD["t"] = t
-    agora = agora or time.time()
     grupo = (cfg.get("inteligencia") or {}).get("meu_grupo")
     n = 0
     for canal, posts in (posts_por_canal or {}).items():
@@ -406,4 +434,5 @@ def conferir(posts_por_canal, cfg, est, log=print, agora=None):
         _AVISADOS.clear()
     if len(_VISTOS) > 20000:
         _VISTOS.clear()
+    _salvar_avisados(est, agora)
     return n
