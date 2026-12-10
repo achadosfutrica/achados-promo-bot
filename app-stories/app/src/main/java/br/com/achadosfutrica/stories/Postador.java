@@ -1,0 +1,428 @@
+package br.com.achadosfutrica.stories;
+
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.GestureDescription;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.DisplayMetrics;
+import android.view.KeyEvent;
+import android.view.WindowManager;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.Toast;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Random;
+import java.util.Set;
+
+/**
+ * Postagem automática de stories (1.14 · 10/12) — serviço de acessibilidade.
+ * Só age no Instagram (packageNames no XML) e só enquanto a fila está rodando.
+ * Cada passo procura o elemento pelo TEXTO primeiro; coordenada só como reserva, e só depois de confirmar
+ * que o editor de Stories está aberto. Elemento não achado em 5 s = PARA a fila (nunca toca às cegas).
+ * Botão de volume para baixo = PARAR a qualquer momento.
+ */
+public class Postador extends AccessibilityService {
+
+    static volatile Postador eu;
+    static final String IG = "com.instagram.android";
+    static final String TEXTO_FIGURINHA = "CLIQUE AQUI PARA COMPRAR";
+
+    final Handler h = new Handler(Looper.getMainLooper());
+    final Random rnd = new Random();
+
+    // fila
+    final List<String[]> itens = new ArrayList<>();   // {id, link}
+    int idx = 0, feitosNaRodada = 0, proximaPausa = 10;
+    volatile boolean rodando = false;
+    long geracao = 0;   // cada passo agendado carrega a geração; parar() invalida tudo que estava agendado
+    String atualId = "", atualLink = "", diaInicio = "";
+
+    static String status = "Parado.";
+
+    // ---------- ciclo de vida ----------
+    @Override protected void onServiceConnected() { eu = this; }
+    @Override public void onDestroy() { if (eu == this) eu = null; parar("Serviço desligado."); super.onDestroy(); }
+    @Override public void onInterrupt() { }
+
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent e) {
+        if (!rodando) return;
+        // checagem rápida de avisos de bloqueio/erro a cada mudança de tela do Instagram
+        try {
+            AccessibilityNodeInfo r = raiz();
+            if (r != null) checarAvisos(r);
+        } catch (Exception ignored) { }
+    }
+
+    @Override
+    protected boolean onKeyEvent(KeyEvent ev) {
+        if (rodando && ev.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN && ev.getAction() == KeyEvent.ACTION_DOWN) {
+            parar("Parado pelo botão de volume.");
+            return true;
+        }
+        return false;
+    }
+
+    // ---------- controle da fila ----------
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("fila", MODE_PRIVATE); }
+
+    static String hoje() { return new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date()); }
+
+    static int feitosHoje(Context c) {
+        SharedPreferences p = prefs(c);
+        return hoje().equals(p.getString("dia", "")) ? p.getInt("feitos", 0) : 0;
+    }
+
+    static Set<String> postados(Context c) { return new HashSet<>(prefs(c).getStringSet("postados", new HashSet<>())); }
+
+    void iniciar(List<String[]> lista) {
+        if (rodando) return;
+        itens.clear();
+        itens.addAll(lista);
+        idx = 0;
+        feitosNaRodada = 0;
+        diaInicio = hoje();
+        proximaPausa = 8 + rnd.nextInt(5);   // pausa a cada 8–12
+        rodando = true;
+        geracao++;
+        status("Começando: " + itens.size() + " stories na fila.");
+        proximo();
+    }
+
+    void parar(String motivo) {
+        boolean estava = rodando;
+        rodando = false;
+        geracao++;
+        h.removeCallbacksAndMessages(null);
+        status(motivo);
+        if (estava) toast(motivo);
+    }
+
+    void status(String s) {
+        String hr = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
+        status = hr + " · " + s;
+    }
+
+    void toast(String s) { h.post(() -> Toast.makeText(getApplicationContext(), "Stories Achados: " + s, Toast.LENGTH_LONG).show()); }
+
+    int limiteHoje() { return prefs(this).getInt("limite", 30); }
+
+    void proximo() {
+        if (!rodando) return;
+        if (idx >= itens.size()) { parar("Fila concluída: " + feitosNaRodada + " stories postados."); return; }
+        if (!hoje().equals(diaInicio)) { parar("Virou o dia (00:00): a lista de ontem foi encerrada. Abra o app e escolha as de hoje."); return; }
+        if (feitosHoje(this) >= limiteHoje()) { parar("Limite de hoje atingido (" + limiteHoje() + "). Mude em \"Limite por dia\"."); return; }
+        if (feitosNaRodada > 0 && feitosNaRodada >= proximaPausa) {
+            proximaPausa = feitosNaRodada + 8 + rnd.nextInt(5);
+            long pausa = 60000 + rnd.nextInt(120000);   // 1–3 min
+            status("Pausa de " + (pausa / 1000) + " s (ritmo humano). Próximo: " + itens.get(idx)[0]);
+            depois(pausa, this::abrirAtual);
+            return;
+        }
+        abrirAtual();
+    }
+
+    void abrirAtual() {
+        if (!rodando) return;
+        String[] it = itens.get(idx);
+        if (postados(this).contains(it[0])) {   // 1.15: já postada à mão enquanto a fila rodava -> pula
+            status("Pulando " + it[0] + " (já postada).");
+            idx++;
+            depois(500, this::proximo);
+            return;
+        }
+        atualId = it[0];
+        atualLink = it[1];
+        status("Abrindo " + atualId + " (" + (idx + 1) + "/" + itens.size() + ")…");
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("achadosstory://" + atualId + "?fila=1"));
+            i.setPackage(getPackageName());
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) {
+            parar("Não consegui abrir " + atualId + ": " + e.getMessage());
+            return;
+        }
+        // 0) o editor do Stories abriu COM A ARTE? (botão "Seus stories" ou campo de legenda)
+        esperar(new String[]{"Seus stories", "Seu story", "Your story", "Adicione uma legenda", "Add a caption"}, 15000,
+                n -> depois(faixa(1500, 2500), this::passoFigurinha),
+                () -> parar("Passo 0 (" + atualId + "): o editor do Stories não abriu com a arte (câmera?). Fila parada."));
+    }
+
+    // ---------- passos ----------
+    void passoFigurinha() {
+        status(atualId + " · passo 1: figurinhas");
+        AccessibilityNodeInfo b = achar(raiz(), new String[]{"Figurinhas", "Figurinha", "Stickers", "Sticker"}, false);
+        if (b != null) clicar(b);
+        else tocarPct(0.91f, 0.15f);   // reserva (editor confirmado no passo 0)
+        esperar(new String[]{"Link"}, 5000, true,
+                n -> { clicar(n); depois(faixa(1500, 2500), this::passoUrl); },
+                () -> parar("Passo 2 (" + atualId + "): não achei a figurinha \"Link\". Fila parada."));
+    }
+
+    void passoUrl() {
+        status(atualId + " · passo 3: colando o link");
+        esperar(new String[]{"Adicionar link", "Add link"}, 5000,
+                n -> {
+                    List<AccessibilityNodeInfo> ed = editaveis(raiz());
+                    if (ed.isEmpty()) { parar("Passo 3 (" + atualId + "): não achei o campo URL. Fila parada."); return; }
+                    if (!escrever(ed.get(0), atualLink)) { parar("Passo 3 (" + atualId + "): não consegui colar o link. Fila parada."); return; }
+                    depois(faixa(3500, 6000), this::passoPersonalizar);   // o Instagram valida o link nesse tempo
+                },
+                () -> parar("Passo 3 (" + atualId + "): a tela \"Adicionar link\" não abriu. Fila parada."));
+    }
+
+    void passoPersonalizar() {
+        status(atualId + " · passo 4: texto da figurinha");
+        AccessibilityNodeInfo p = achar(raiz(), new String[]{"Personalizar o texto da figurinha", "Customize sticker text"}, false);
+        if (p != null) clicar(p);
+        depois(faixa(800, 1500), () -> {
+            List<AccessibilityNodeInfo> ed = editaveis(raiz());
+            AccessibilityNodeInfo campo = null;
+            for (AccessibilityNodeInfo n : ed) {
+                CharSequence t = n.getText();
+                if (t == null || !t.toString().contains("://")) { campo = n; break; }   // o que NÃO é o da URL
+            }
+            if (campo == null) { parar("Passo 5 (" + atualId + "): não achei \"Texto da figurinha\". Fila parada."); return; }
+            if (!escrever(campo, TEXTO_FIGURINHA)) { parar("Passo 5 (" + atualId + "): não consegui escrever o texto. Fila parada."); return; }
+            depois(faixa(1000, 2000), this::passoConfirmar);
+        });
+    }
+
+    void passoConfirmar() {
+        status(atualId + " · passo 6: confirmando");
+        // conferir que o link no campo é o do produto antes do ✓
+        boolean linkOk = false;
+        for (AccessibilityNodeInfo n : editaveis(raiz())) {
+            CharSequence t = n.getText();
+            if (t != null && semEsquema(t.toString()).equals(semEsquema(atualLink))) { linkOk = true; break; }
+        }
+        if (!linkOk) { parar("Passo 6 (" + atualId + "): o link no campo não confere com o do produto. Fila parada."); return; }
+        AccessibilityNodeInfo ok = achar(raiz(), new String[]{"Concluído", "Concluir", "Confirmar", "Salvar", "Done"}, true);
+        if (ok != null) clicar(ok);
+        else tocarPct(0.93f, 0.17f);
+        esperarSumir(new String[]{"Adicionar link", "Add link"}, 6000,
+                () -> depois(faixa(1000, 2000), this::passoArrastar),
+                () -> parar("Passo 6 (" + atualId + "): o Instagram não aceitou o link (\"Não foi possível concluir\"?). Fila parada."));
+    }
+
+    void passoArrastar() {
+        status(atualId + " · passo 7: posicionando a figurinha");
+        DisplayMetrics dm = tela();
+        float x0 = 0.5f * dm.widthPixels, y0 = 0.45f * dm.heightPixels;   // onde o Instagram coloca a figurinha (prints reais)
+        AccessibilityNodeInfo f = achar(raiz(), new String[]{TEXTO_FIGURINHA}, false);
+        if (f != null) {
+            Rect r = new Rect();
+            f.getBoundsInScreen(r);
+            if (r.width() > 0 && r.height() > 0) { x0 = r.exactCenterX(); y0 = r.exactCenterY(); }
+        }
+        float x1 = dm.widthPixels * (0.5f + (rnd.nextFloat() - 0.5f) * 0.02f);
+        float y1 = dm.heightPixels * (0.88f + (rnd.nextFloat() - 0.5f) * 0.02f);
+        arrastar(x0, y0, x1, y1, 450 + rnd.nextInt(150));
+        depois(faixa(800, 1500), this::passoPublicar);
+    }
+
+    void passoPublicar() {
+        status(atualId + " · passo 8: publicando");
+        AccessibilityNodeInfo s = achar(raiz(), new String[]{"Seus stories", "Seu story", "Your story"}, false);
+        if (s == null) { parar("Passo 8 (" + atualId + "): não achei \"Seus stories\". Fila parada."); return; }
+        clicar(s);
+        // editor fecha → conta como postado → espera o envio (Instagram mostra o anel no avatar) antes do próximo
+        esperarSumir(new String[]{"Seus stories", "Adicione uma legenda", "Add a caption"}, 10000,
+                () -> {
+                    marcarPostado(atualId);
+                    feitosNaRodada++;
+                    idx++;
+                    long envio = faixa(12000, 20000);
+                    status(atualId + " postado ✅ (" + feitosHoje(this) + " hoje). Aguardando o envio " + (envio / 1000) + " s…");
+                    depois(envio, this::proximo);
+                },
+                () -> parar("Passo 8 (" + atualId + "): o editor não fechou depois de \"Seus stories\". Fila parada."));
+    }
+
+    /** 1.15: post manual (botão do Telegram): só marca o id como postado, não conta no limite do automático */
+    static void marcarManual(Context c, String id) {
+        try {
+            Set<String> s = postados(c);
+            if (s.contains(id)) return;
+            s.add(id);
+            if (s.size() > 3000) s.clear();
+            prefs(c).edit().putStringSet("postados", s).apply();
+        } catch (Exception ignored) { }
+    }
+
+    void marcarPostado(String id) {
+        SharedPreferences p = prefs(this);
+        Set<String> s = postados(this);
+        s.add(id);
+        if (s.size() > 3000) s.clear();
+        String d = hoje();
+        int n = d.equals(p.getString("dia", "")) ? p.getInt("feitos", 0) : 0;
+        p.edit().putStringSet("postados", s).putString("dia", d).putInt("feitos", n + 1).putString("ultimo", id).apply();
+    }
+
+    // ---------- avisos que param tudo ----------
+    static final String[] AVISOS = {"Descartar foto", "Descarte a mídia", "Não foi possível concluir", "bloquead",
+            "Tente novamente mais tarde", "Try again later", "Action blocked", "Couldn't complete"};
+
+    void checarAvisos(AccessibilityNodeInfo r) {
+        if (!IG.contentEquals(r.getPackageName() == null ? "" : r.getPackageName())) return;
+        for (String a : AVISOS) {
+            if (achar(r, new String[]{a}, false) != null) {
+                parar("O Instagram mostrou \"" + a + "\" em " + atualId + ". Fila parada — só continue depois de conferir.");
+                return;
+            }
+        }
+    }
+
+    // ---------- espera por elementos (sondagem a cada 300 ms) ----------
+    interface Achou { void ok(AccessibilityNodeInfo n); }
+
+    void esperar(String[] textos, long limite, Achou ok, Runnable falha) { esperar(textos, limite, false, ok, falha); }
+
+    void esperar(String[] textos, long limite, boolean exato, Achou ok, Runnable falha) {
+        final long g = geracao, fim = System.currentTimeMillis() + limite;
+        Runnable t = new Runnable() {
+            @Override public void run() {
+                if (!rodando || g != geracao) return;
+                AccessibilityNodeInfo r = raiz();
+                if (r != null) {
+                    checarAvisos(r);
+                    if (!rodando) return;
+                    AccessibilityNodeInfo n = IG.contentEquals(r.getPackageName() == null ? "" : r.getPackageName()) ? achar(r, textos, exato) : null;
+                    if (n != null) { ok.ok(n); return; }
+                }
+                if (System.currentTimeMillis() > fim) { falha.run(); return; }
+                h.postDelayed(this, 300);
+            }
+        };
+        h.postDelayed(t, 300);
+    }
+
+    void esperarSumir(String[] textos, long limite, Runnable ok, Runnable falha) {
+        final long g = geracao, fim = System.currentTimeMillis() + limite;
+        Runnable t = new Runnable() {
+            @Override public void run() {
+                if (!rodando || g != geracao) return;
+                AccessibilityNodeInfo r = raiz();
+                if (r != null) { checarAvisos(r); if (!rodando) return; }
+                boolean ainda = r != null && IG.contentEquals(r.getPackageName() == null ? "" : r.getPackageName()) && achar(r, textos, false) != null;
+                if (!ainda) { ok.run(); return; }
+                if (System.currentTimeMillis() > fim) { falha.run(); return; }
+                h.postDelayed(this, 300);
+            }
+        };
+        h.postDelayed(t, 400);
+    }
+
+    void depois(long ms, Runnable r) {
+        final long g = geracao;
+        h.postDelayed(() -> { if (rodando && g == geracao) r.run(); }, ms);
+    }
+
+    long faixa(int a, int b) { return a + rnd.nextInt(Math.max(1, b - a)); }
+
+    // ---------- leitura da tela ----------
+    AccessibilityNodeInfo raiz() {
+        try { return getRootInActiveWindow(); } catch (Exception e) { return null; }
+    }
+
+    /** procura por texto OU descrição (sem diferenciar maiúsculas). exato = texto inteiro igual. */
+    static AccessibilityNodeInfo achar(AccessibilityNodeInfo n, String[] alvos, boolean exato) {
+        if (n == null) return null;
+        try {
+            String t = n.getText() == null ? "" : n.getText().toString().trim().toLowerCase(Locale.ROOT);
+            String d = n.getContentDescription() == null ? "" : n.getContentDescription().toString().trim().toLowerCase(Locale.ROOT);
+            for (String a : alvos) {
+                String x = a.toLowerCase(Locale.ROOT);
+                if (exato ? (t.equals(x) || d.equals(x)) : (t.contains(x) || d.contains(x))) return n;
+            }
+            for (int i = 0; i < n.getChildCount(); i++) {
+                AccessibilityNodeInfo r = achar(n.getChild(i), alvos, exato);
+                if (r != null) return r;
+            }
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    static List<AccessibilityNodeInfo> editaveis(AccessibilityNodeInfo n) {
+        List<AccessibilityNodeInfo> l = new ArrayList<>();
+        juntarEditaveis(n, l);
+        return l;
+    }
+
+    static void juntarEditaveis(AccessibilityNodeInfo n, List<AccessibilityNodeInfo> l) {
+        if (n == null) return;
+        try {
+            if (n.isEditable()) l.add(n);
+            for (int i = 0; i < n.getChildCount(); i++) juntarEditaveis(n.getChild(i), l);
+        } catch (Exception ignored) { }
+    }
+
+    static String semEsquema(String s) { return s.trim().replaceFirst("^https?://", "").replaceAll("/+$", ""); }
+
+    // ---------- ações ----------
+    boolean escrever(AccessibilityNodeInfo campo, String texto) {
+        try {
+            campo.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+            Bundle b = new Bundle();
+            b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, texto);
+            if (campo.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)) return true;
+            return campo.performAction(AccessibilityNodeInfo.ACTION_PASTE);   // reserva: o app já copiou o link
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    void clicar(AccessibilityNodeInfo n) {
+        AccessibilityNodeInfo c = n;
+        for (int i = 0; i < 6 && c != null && !c.isClickable(); i++) c = c.getParent();
+        if (c != null && c.isClickable() && c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
+        Rect r = new Rect();
+        n.getBoundsInScreen(r);
+        // toque dentro do botão, com pequena variação (não sempre no mesmo pixel)
+        tocar(r.exactCenterX() + (rnd.nextFloat() - 0.5f) * r.width() * 0.3f,
+                r.exactCenterY() + (rnd.nextFloat() - 0.5f) * r.height() * 0.3f);
+    }
+
+    DisplayMetrics tela() {
+        DisplayMetrics dm = new DisplayMetrics();
+        try { ((WindowManager) getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(dm); }
+        catch (Exception e) { dm = getResources().getDisplayMetrics(); }
+        return dm;
+    }
+
+    void tocarPct(float px, float py) {
+        DisplayMetrics dm = tela();
+        tocar(dm.widthPixels * (px + (rnd.nextFloat() - 0.5f) * 0.02f), dm.heightPixels * (py + (rnd.nextFloat() - 0.5f) * 0.01f));
+    }
+
+    void tocar(float x, float y) {
+        Path p = new Path();
+        p.moveTo(x, y);
+        dispatchGesture(new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(p, 0, 60 + rnd.nextInt(60))).build(), null, null);
+    }
+
+    void arrastar(float x0, float y0, float x1, float y1, long dur) {
+        Path p = new Path();
+        p.moveTo(x0, y0);
+        float mx = (x0 + x1) / 2 + (rnd.nextFloat() - 0.5f) * 40, my = (y0 + y1) / 2;
+        p.quadTo(mx, my, x1, y1);   // caminho levemente curvo, como um dedo
+        dispatchGesture(new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(p, 0, dur)).build(), null, null);
+    }
+}

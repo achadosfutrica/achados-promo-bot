@@ -45,6 +45,11 @@ import java.util.List;
  *    ainda está baixando a MESMA arte, não baixa tudo de novo (só reforça o aviso) — evita
  *    dois downloads ao mesmo tempo brigando pelo mesmo arquivo.
  *
+ * Stories Achados 1.14 (10/12)
+ *  - Postagem automática em fila (tela do ícone = Fila; serviço de acessibilidade = Postador).
+ *    Quando a arte vem da fila (achadosstory://ID?fila=1), o app NÃO fecha o Instagram (fecharia o envio
+ *    do story anterior). O botão "Postar no Stories" do Telegram continua igual.
+ *
  * Stories Achados 1.13 (09/12) — revisão linha a linha
  *  - Download: as cópias do app gravavam no MESMO arquivo temporário (story_<id>.tmp) ao mesmo tempo e uma
  *    estragava a outra (o servidor via 3 downloads por toque). Agora cada download tem o seu temporário e a
@@ -158,6 +163,9 @@ public class Main extends Activity {
         // 1.6: fecha já o Instagram que ficou em segundo plano (Stories antigo na memória), bem antes de abrir
         // 1.12: fecha só 1 vez por post. A entrega repetida do mesmo toque NÃO fecha o Instagram que a 1ª abriu.
         boolean fechar = true;
+        Uri dado = it != null ? it.getData() : null;
+        if (dado != null && "1".equals(dado.getQueryParameter("fila"))) fechar = false;   // 1.14: fila não fecha o Instagram
+        else Postador.marcarManual(this, id);   // 1.15: postagem manual pelo botão conta como já postada na lista do dia
         try {
             android.content.SharedPreferences sp = getSharedPreferences("envio", MODE_PRIVATE);
             synchronized (Main.class) {
