@@ -165,6 +165,7 @@ public class Main extends Activity {
         boolean fechar = true;
         Uri dado = it != null ? it.getData() : null;
         if (dado != null && "1".equals(dado.getQueryParameter("fila"))) fechar = false;   // 1.14: fila não fecha o Instagram
+        else Postador.marcarManual(this, id);   // 1.15: postagem manual pelo botão conta como já postada na lista do dia
         try {
             android.content.SharedPreferences sp = getSharedPreferences("envio", MODE_PRIVATE);
             synchronized (Main.class) {

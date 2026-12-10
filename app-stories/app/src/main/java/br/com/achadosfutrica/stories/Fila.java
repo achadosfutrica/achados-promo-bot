@@ -40,7 +40,7 @@ public class Fila extends Activity {
     TextView tvServico, tvLista, tvStatus;
     EditText etLimite, etDesde;
     LinearLayout caixaLista;
-    /** itens do dia: {id, link, n, nome, valor} */
+    /** itens do dia: {id, link, n, nome, valor, postado} */
     final List<String[]> lista = new ArrayList<>();
     final List<CheckBox> marcas = new ArrayList<>();
 
@@ -127,7 +127,7 @@ public class Fila extends Activity {
                     String id = x.optString("id"), link = x.optString("link");
                     if (id.isEmpty() || link.isEmpty() || vistos.contains(id)) continue;
                     vistos.add(id);
-                    l.add(new String[]{id, link, x.optString("n"), x.optString("nome"), x.optString("valor")});
+                    l.add(new String[]{id, link, x.optString("n"), x.optString("nome"), x.optString("valor"), x.optBoolean("postado") ? "1" : ""});
                 }
                 // ordem do Nº; sem Nº ficam no fim, na ordem de chegada
                 final List<String[]> ord = new ArrayList<>(l);
@@ -153,11 +153,11 @@ public class Fila extends Activity {
         Set<String> ja = Postador.postados(this);
         for (String[] it : l) {
             CheckBox cb = new CheckBox(this);
-            boolean feito = ja.contains(it[0]);
+            boolean feito = ja.contains(it[0]) || "1".equals(it[5]);
             String rot = (it[2].isEmpty() ? it[0] : "Nº " + it[2])
                     + (it[4].isEmpty() ? "" : " · " + it[4])
                     + (it[3].isEmpty() ? "" : "\n" + it[3])
-                    + (feito ? "\n✅ já postada" : "");
+                    + (feito ? "\n✅ já postada (manual ou automático)" : "");
             cb.setText(rot);
             cb.setTextColor(feito ? 0xFF9A9AB0 : Color.WHITE);
             cb.setChecked(!feito);
@@ -175,7 +175,7 @@ public class Fila extends Activity {
         Set<String> ja = Postador.postados(this);
         for (int i = 0; i < marcas.size(); i++) {
             String[] it = lista.get(i);
-            boolean ok = !ja.contains(it[0]) && (desde < 0 || numero(it[2]) >= desde);
+            boolean ok = !ja.contains(it[0]) && !"1".equals(it[5]) && (desde < 0 || numero(it[2]) >= desde);
             marcas.get(i).setChecked(ok);
         }
         contar();

@@ -138,6 +138,12 @@ public class Postador extends AccessibilityService {
     void abrirAtual() {
         if (!rodando) return;
         String[] it = itens.get(idx);
+        if (postados(this).contains(it[0])) {   // 1.15: já postada à mão enquanto a fila rodava -> pula
+            status("Pulando " + it[0] + " (já postada).");
+            idx++;
+            depois(500, this::proximo);
+            return;
+        }
         atualId = it[0];
         atualLink = it[1];
         status("Abrindo " + atualId + " (" + (idx + 1) + "/" + itens.size() + ")…");
@@ -245,6 +251,17 @@ public class Postador extends AccessibilityService {
                     depois(envio, this::proximo);
                 },
                 () -> parar("Passo 8 (" + atualId + "): o editor não fechou depois de \"Seus stories\". Fila parada."));
+    }
+
+    /** 1.15: post manual (botão do Telegram): só marca o id como postado, não conta no limite do automático */
+    static void marcarManual(Context c, String id) {
+        try {
+            Set<String> s = postados(c);
+            if (s.contains(id)) return;
+            s.add(id);
+            if (s.size() > 3000) s.clear();
+            prefs(c).edit().putStringSet("postados", s).apply();
+        } catch (Exception ignored) { }
     }
 
     void marcarPostado(String id) {
