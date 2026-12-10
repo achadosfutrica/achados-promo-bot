@@ -25,8 +25,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /** Tela do app (ícone): postagem automática em fila. O botão do Telegram continua igual (Main). */
@@ -34,9 +38,11 @@ public class Fila extends Activity {
 
     final Handler ui = new Handler(Looper.getMainLooper());
     TextView tvServico, tvLista, tvStatus;
-    EditText etHoras, etLimite;
-    CheckBox cbPular;
+    EditText etLimite, etDesde;
+    LinearLayout caixaLista;
+    /** itens do dia: {id, link, n, nome, valor} */
     final List<String[]> lista = new ArrayList<>();
+    final List<CheckBox> marcas = new ArrayList<>();
 
     @Override
     protected void onCreate(Bundle b) {
@@ -59,17 +65,21 @@ public class Fila extends Activity {
         botao(l, "Abrir: acessibilidade", v -> abrir(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         tvServico = texto(l, "");
 
-        titulo(l, "2) Fila");
-        etHoras = campo(l, "Artes das últimas (horas):", "3");
+        titulo(l, "2) Lista de hoje (00:00 às 23:59)");
+        texto(l, "Marque quais templates postar. Ela posta só as marcadas, na ordem do Nº. ✅ = já postada hoje pelo automático.");
         etLimite = campo(l, "Limite por dia (stories):", String.valueOf(Postador.prefs(this).getInt("limite", 30)));
-        cbPular = new CheckBox(this);
-        cbPular.setText("Pular as que já postei pelo automático");
-        cbPular.setTextColor(Color.WHITE);
-        cbPular.setChecked(true);
-        l.addView(cbPular);
-        botao(l, "🔄 Buscar artes", v -> buscar());
-        tvLista = texto(l, "Toque em \"Buscar artes\".");
-        botao(l, "▶️ Iniciar postagem automática", v -> iniciar());
+        botao(l, "🔄 Atualizar lista de hoje", v -> buscar());
+        LinearLayout linha = new LinearLayout(this);
+        botaoEm(linha, "Marcar todas", v -> marcar(-1));
+        botaoEm(linha, "Desmarcar", v -> { for (CheckBox c : marcas) c.setChecked(false); contar(); });
+        l.addView(linha);
+        etDesde = campo(l, "Marcar a partir do Nº:", "");
+        botao(l, "Marcar do Nº em diante", v -> marcar(num(etDesde, 1, 1, 9999)));
+        tvLista = texto(l, "Carregando…");
+        caixaLista = new LinearLayout(this);
+        caixaLista.setOrientation(LinearLayout.VERTICAL);
+        l.addView(caixaLista);
+        botao(l, "▶️ Postar as marcadas", v -> iniciar());
         botao(l, "■ Parar", v -> { if (Postador.eu != null) Postador.eu.parar("Parado por você."); });
 
         titulo(l, "Situação");
@@ -79,6 +89,7 @@ public class Fila extends Activity {
         s.addView(l);
         setContentView(s);
         atualizar();
+        buscar();
     }
 
     void atualizar() {
@@ -91,12 +102,16 @@ public class Fila extends Activity {
 
     @Override protected void onDestroy() { ui.removeCallbacksAndMessages(null); super.onDestroy(); }
 
+    static String hojeIso() { return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()); }
+
+    static int numero(String n) { try { return Integer.parseInt(n.trim()); } catch (Exception e) { return 0; } }
+
     void buscar() {
-        int horas = num(etHoras, 3, 1, 72);
-        tvLista.setText("Buscando…");
+        final String dia = hojeIso();
+        tvLista.setText("Buscando a lista de hoje…");
         new Thread(() -> {
             try {
-                HttpURLConnection c = (HttpURLConnection) new URL(Main.BASE + "/lista?h=" + horas).openConnection();
+                HttpURLConnection c = (HttpURLConnection) new URL(Main.BASE + "/lista?h=26&dia=" + dia).openConnection();
                 c.setConnectTimeout(8000);
                 c.setReadTimeout(15000);
                 InputStream in = c.getInputStream();
@@ -105,36 +120,82 @@ public class Fila extends Activity {
                 int n;
                 while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
                 JSONArray a = new JSONArray(o.toString("UTF-8"));
-                Set<String> ja = Postador.postados(this);
                 List<String[]> l = new ArrayList<>();
-                int pulados = 0;
+                List<String> vistos = new ArrayList<>();
                 for (int i = 0; i < a.length(); i++) {
                     JSONObject x = a.getJSONObject(i);
                     String id = x.optString("id"), link = x.optString("link");
-                    if (id.isEmpty() || link.isEmpty()) continue;
-                    if (cbPular.isChecked() && ja.contains(id)) { pulados++; continue; }
-                    l.add(new String[]{id, link});
+                    if (id.isEmpty() || link.isEmpty() || vistos.contains(id)) continue;
+                    vistos.add(id);
+                    l.add(new String[]{id, link, x.optString("n"), x.optString("nome"), x.optString("valor")});
                 }
-                final int pl = pulados;
-                ui.post(() -> {
-                    lista.clear();
-                    lista.addAll(l);
-                    tvLista.setText(l.isEmpty() ? "Nenhuma arte nova nas últimas " + horas + " h" + (pl > 0 ? " (" + pl + " já postadas)." : ".")
-                            : l.size() + " artes na fila (de " + l.get(0)[0] + " a " + l.get(l.size() - 1)[0] + ")"
-                            + (pl > 0 ? ", " + pl + " já postadas puladas." : "."));
+                // ordem do Nº; sem Nº ficam no fim, na ordem de chegada
+                final List<String[]> ord = new ArrayList<>(l);
+                Collections.sort(ord, (p, q) -> {
+                    int a1 = numero(p[2]), b1 = numero(q[2]);
+                    if (a1 == 0 && b1 == 0) return l.indexOf(p) - l.indexOf(q);
+                    if (a1 == 0) return 1;
+                    if (b1 == 0) return -1;
+                    return a1 - b1;
                 });
+                ui.post(() -> mostrar(ord, dia));
             } catch (Exception e) {
-                ui.post(() -> tvLista.setText("Não consegui buscar: " + e.getMessage()));
+                ui.post(() -> tvLista.setText("Não consegui buscar: " + e.getMessage() + "\nToque em \"Atualizar lista de hoje\"."));
             }
         }).start();
     }
 
+    void mostrar(List<String[]> l, String dia) {
+        lista.clear();
+        lista.addAll(l);
+        marcas.clear();
+        caixaLista.removeAllViews();
+        Set<String> ja = Postador.postados(this);
+        for (String[] it : l) {
+            CheckBox cb = new CheckBox(this);
+            boolean feito = ja.contains(it[0]);
+            String rot = (it[2].isEmpty() ? it[0] : "Nº " + it[2])
+                    + (it[4].isEmpty() ? "" : " · " + it[4])
+                    + (it[3].isEmpty() ? "" : "\n" + it[3])
+                    + (feito ? "\n✅ já postada" : "");
+            cb.setText(rot);
+            cb.setTextColor(feito ? 0xFF9A9AB0 : Color.WHITE);
+            cb.setChecked(!feito);
+            cb.setPadding(0, dp(6), 0, dp(6));
+            cb.setOnCheckedChangeListener((bv, on) -> contar());
+            marcas.add(cb);
+            caixaLista.addView(cb);
+        }
+        if (l.isEmpty()) tvLista.setText("Nenhum template hoje (" + dia.substring(8) + "/" + dia.substring(5, 7) + ") ainda.");
+        else contar();
+    }
+
+    /** desde = -1: todas as não postadas; senão, as não postadas com Nº >= desde */
+    void marcar(int desde) {
+        Set<String> ja = Postador.postados(this);
+        for (int i = 0; i < marcas.size(); i++) {
+            String[] it = lista.get(i);
+            boolean ok = !ja.contains(it[0]) && (desde < 0 || numero(it[2]) >= desde);
+            marcas.get(i).setChecked(ok);
+        }
+        contar();
+    }
+
+    void contar() {
+        int m = 0;
+        for (CheckBox c : marcas) if (c.isChecked()) m++;
+        tvLista.setText(lista.size() + " templates hoje · " + m + " marcados para postar.");
+    }
+
     void iniciar() {
         if (Postador.eu == null) { tvLista.setText("Ligue a acessibilidade primeiro (passo 1)."); return; }
-        if (lista.isEmpty()) { tvLista.setText("Busque as artes primeiro."); return; }
         if (Postador.eu.rodando) { tvLista.setText("Já está rodando."); return; }
+        List<String[]> fila = new ArrayList<>();
+        for (int i = 0; i < marcas.size(); i++)
+            if (marcas.get(i).isChecked()) fila.add(new String[]{lista.get(i)[0], lista.get(i)[1]});
+        if (fila.isEmpty()) { tvLista.setText("Marque pelo menos um template."); return; }
         Postador.prefs(this).edit().putInt("limite", num(etLimite, 30, 1, 300)).apply();
-        Postador.eu.iniciar(new ArrayList<>(lista));
+        Postador.eu.iniciar(fila);
     }
 
     // ---------- interface simples ----------
@@ -175,6 +236,14 @@ public class Fila extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(6);
         l.addView(b, lp);
+    }
+
+    void botaoEm(LinearLayout l, String s, View.OnClickListener c) {
+        Button b = new Button(this);
+        b.setText(s);
+        b.setAllCaps(false);
+        b.setOnClickListener(c);
+        l.addView(b, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
     }
 
     EditText campo(LinearLayout l, String rotulo, String valor) {

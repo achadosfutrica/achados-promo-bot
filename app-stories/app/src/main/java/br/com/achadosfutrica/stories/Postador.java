@@ -48,7 +48,7 @@ public class Postador extends AccessibilityService {
     int idx = 0, feitosNaRodada = 0, proximaPausa = 10;
     volatile boolean rodando = false;
     long geracao = 0;   // cada passo agendado carrega a geração; parar() invalida tudo que estava agendado
-    String atualId = "", atualLink = "";
+    String atualId = "", atualLink = "", diaInicio = "";
 
     static String status = "Parado.";
 
@@ -94,6 +94,7 @@ public class Postador extends AccessibilityService {
         itens.addAll(lista);
         idx = 0;
         feitosNaRodada = 0;
+        diaInicio = hoje();
         proximaPausa = 8 + rnd.nextInt(5);   // pausa a cada 8–12
         rodando = true;
         geracao++;
@@ -122,6 +123,7 @@ public class Postador extends AccessibilityService {
     void proximo() {
         if (!rodando) return;
         if (idx >= itens.size()) { parar("Fila concluída: " + feitosNaRodada + " stories postados."); return; }
+        if (!hoje().equals(diaInicio)) { parar("Virou o dia (00:00): a lista de ontem foi encerrada. Abra o app e escolha as de hoje."); return; }
         if (feitosHoje(this) >= limiteHoje()) { parar("Limite de hoje atingido (" + limiteHoje() + "). Mude em \"Limite por dia\"."); return; }
         if (feitosNaRodada > 0 && feitosNaRodada >= proximaPausa) {
             proximaPausa = feitosNaRodada + 8 + rnd.nextInt(5);
