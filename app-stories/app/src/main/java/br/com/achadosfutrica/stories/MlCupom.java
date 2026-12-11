@@ -42,15 +42,62 @@ public class MlCupom {
     static void abrir(Activity a, Uri u) {
         List<String> cods = codigos(u);
         if (cods.isEmpty()) { Toast.makeText(a, "Cupom ML: nenhum código no link.", Toast.LENGTH_LONG).show(); return; }
-        copiar(a, cods.get(0));
-        p(a).edit().putString("fila", android.text.TextUtils.join(",", cods)).putLong("em", System.currentTimeMillis())
-                .putInt("etapa", 0).putLong("etapaEm", 0).putBoolean("abriu", false).apply();
-        Toast.makeText(a, "Cupom " + cods.get(0) + " copiado. Adicionando no Mercado Livre…", Toast.LENGTH_LONG).show();
+        iniciar(a, cods, false);
+    }
+
+    /** começa a adicionar os códigos (auto = veio da fila do robô, sem toque) */
+    static boolean iniciar(Context c, List<String> cods, boolean auto) {
+        copiar(c, cods.get(0));
+        p(c).edit().putString("fila", android.text.TextUtils.join(",", cods)).putLong("em", System.currentTimeMillis())
+                .putInt("etapa", 0).putLong("etapaEm", 0).putBoolean("abriu", false).putBoolean("auto", auto).apply();
         Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(URL_ML));
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try { a.startActivity(i); } catch (Exception e) {
-            Toast.makeText(a, "Não consegui abrir o Mercado Livre. O código está copiado.", Toast.LENGTH_LONG).show();
-        }
+        try { c.startActivity(i); return true; } catch (Exception e) { return false; }
+    }
+
+    // ---------- fila do robô (worker) ----------
+    static final String FILA = Main.BASE + "/mlq/";
+    static final String K = "886b604dc91efece903f5472";
+
+    static String get(String url) {
+        java.net.HttpURLConnection c = null;
+        try {
+            c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(10000);
+            if (c.getResponseCode() != 200) return null;
+            java.io.InputStream in = c.getInputStream();
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[4096];
+            int n;
+            while ((n = in.read(b)) > 0) o.write(b, 0, n);
+            return o.toString("UTF-8");
+        } catch (Exception e) {
+            return null;
+        } finally { if (c != null) c.disconnect(); }
+    }
+
+    static List<String> pendentes() {
+        List<String> l = new ArrayList<>();
+        String r = get(FILA + "pend?k=" + K);
+        if (r == null) return l;
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(r);
+            for (int i = 0; i < a.length() && l.size() < 5; i++) {
+                String k = a.optString(i).toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9_-]", "");
+                if (k.length() >= 3) l.add(k);
+            }
+        } catch (Exception ignored) { }
+        return l;
+    }
+
+    static void informar(String cod, boolean ok, String motivo) {
+        new Thread(() -> {
+            try {
+                get(FILA + "res?k=" + K + "&c=" + java.net.URLEncoder.encode(cod, "UTF-8") + "&ok=" + (ok ? "1" : "0")
+                        + "&m=" + java.net.URLEncoder.encode(motivo == null ? "" : motivo, "UTF-8"));
+            } catch (Exception ignored) { }
+        }).start();
     }
 
     static void copiar(Context c, String t) {

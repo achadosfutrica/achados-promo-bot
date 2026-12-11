@@ -53,7 +53,7 @@ public class Postador extends AccessibilityService {
     static String status = "Parado.";
 
     // ---------- ciclo de vida ----------
-    @Override protected void onServiceConnected() { eu = this; }
+    @Override protected void onServiceConnected() { eu = this; h.postDelayed(this::mlLaco, 20000); }
     @Override public void onDestroy() { if (eu == this) eu = null; parar("Serviço desligado."); super.onDestroy(); }
     @Override public void onInterrupt() { }
 
@@ -357,18 +357,18 @@ public class Postador extends AccessibilityService {
         if (fila.isEmpty()) return;
         String[] cods = fila.split(",");
         String cod = cods[0];
-        if (ag - p.getLong("em", 0) > MlCupom.VALIDADE) { mlProximo(p, cods, "⚠️ Não consegui adicionar o cupom " + cod + " no ML – tempo esgotado. O código está copiado: cole na página."); return; }
+        if (ag - p.getLong("em", 0) > MlCupom.VALIDADE) { mlProximo(p, cods, false, "tempo esgotado"); return; }
         AccessibilityNodeInfo r = raiz();
         if (r == null) return;
         int etapa = p.getInt("etapa", 0);
         if (etapa == 2) {
-            if (achar(r, ML_OK, false) != null) { mlProximo(p, cods, "✅ Cupom " + cod + " adicionado no Mercado Livre."); return; }
+            if (achar(r, ML_OK, false) != null) { mlProximo(p, cods, true, ""); return; }
             AccessibilityNodeInfo er = achar(r, ML_ERRO, false);
             if (er != null) {
                 CharSequence t = er.getText() != null ? er.getText() : er.getContentDescription();
-                mlProximo(p, cods, "⚠️ Não consegui adicionar o cupom " + cod + " no ML – " + (t == null ? "recusado" : t)); return;
+                mlProximo(p, cods, false, t == null ? "recusado" : t.toString()); return;
             }
-            if (ag - p.getLong("etapaEm", 0) > 15000) { mlProximo(p, cods, "⚠️ Cupom " + cod + ": não vi a confirmação do ML. Confira na página de cupons."); }
+            if (ag - p.getLong("etapaEm", 0) > 15000) { mlProximo(p, cods, false, "sem confirmação do ML"); }
             return;
         }
         List<AccessibilityNodeInfo> ed = editaveis(r);
@@ -388,7 +388,42 @@ public class Postador extends AccessibilityService {
         if (ag - p.getLong("etapaEm", 0) < 800) return;
         AccessibilityNodeInfo bt = achar(r, ML_BOTAO, true);
         if (bt != null) { clicar(bt); p.edit().putInt("etapa", 2).putLong("etapaEm", ag).apply(); }
-        else if (ag - p.getLong("etapaEm", 0) > 10000) mlProximo(p, cods, "⚠️ Não consegui adicionar o cupom " + cod + " no ML – não achei o botão de adicionar. O código está copiado: cole na página.");
+        else if (ag - p.getLong("etapaEm", 0) > 10000) mlProximo(p, cods, false, "não achei o botão de adicionar");
+    }
+
+    void toastCurto(String s) { h.post(() -> Toast.makeText(getApplicationContext(), s, Toast.LENGTH_LONG).show()); }
+
+    /** a cada 60 s: se o robô mandou cupom ML novo e o celular está livre, adiciona sozinho */
+    void mlLaco() {
+        if (eu != this) return;
+        h.postDelayed(this::mlLaco, 60000);
+        try {
+            SharedPreferences p = MlCupom.p(this);
+            String fila = p.getString("fila", "");
+            if (!fila.isEmpty()) {
+                // trabalho em andamento travado (a página do ML não abriu) -> encerra com aviso
+                if (System.currentTimeMillis() - p.getLong("em", 0) > MlCupom.VALIDADE + 30000)
+                    mlProximo(p, fila.split(","), false, "a página do ML não abriu");
+                return;
+            }
+            if (rodando || !telaLivre()) return;
+            new Thread(() -> {
+                List<String> cods = MlCupom.pendentes();
+                if (cods.isEmpty()) return;
+                h.post(() -> {
+                    if (!MlCupom.iniciar(this, cods, true))
+                        for (String c : cods) { MlCupom.informar(c, false, "não consegui abrir o ML"); }
+                });
+            }).start();
+        } catch (Exception ignored) { }
+    }
+
+    boolean telaLivre() {
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            android.app.KeyguardManager km = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+            return pm.isInteractive() && !km.isKeyguardLocked();
+        } catch (Exception e) { return false; }
     }
 
     /** campo do código: nunca a barra de endereço nem a busca de produtos */
@@ -406,11 +441,18 @@ public class Postador extends AccessibilityService {
         return abriu ? generico : null;
     }
 
-    void mlProximo(SharedPreferences p, String[] cods, String msg) {
-        toast(msg);
+    void mlProximo(SharedPreferences p, String[] cods, boolean ok, String motivo) {
+        String cod = cods[0];
+        toastCurto(ok ? "✅ Cupom " + cod + " adicionado no ML" : "⚠️ Celular não conseguiu adicionar o cupom " + cod + " no ML");
+        MlCupom.informar(cod, ok, motivo);
         StringBuilder resto = new StringBuilder();
         for (int i = 1; i < cods.length; i++) { if (resto.length() > 0) resto.append(","); resto.append(cods[i]); }
-        if (resto.length() == 0) { p.edit().remove("fila").remove("abriu").apply(); return; }
+        if (resto.length() == 0) {
+            boolean auto = p.getBoolean("auto", false);
+            p.edit().remove("fila").remove("abriu").remove("auto").apply();
+            if (auto) h.postDelayed(() -> { try { performGlobalAction(GLOBAL_ACTION_BACK); } catch (Exception ignored) { } }, 1500);   // volta ao que você estava usando
+            return;
+        }
         String prox = resto.toString().split(",")[0];
         MlCupom.copiar(this, prox);
         p.edit().putString("fila", resto.toString()).putLong("em", System.currentTimeMillis()).putInt("etapa", 0).putLong("etapaEm", 0).putBoolean("abriu", false).apply();
