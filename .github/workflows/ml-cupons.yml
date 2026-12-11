@@ -1,0 +1,39 @@
+name: ml-cupons
+# 11/12 - PEÇA NOVA (não mexe no promo-bot nem nos outros workflows).
+# Adiciona cupom do Mercado Livre na conta do Oscar e gera link de afiliado ML, com a sessão salva no secret ML_COOKIES.
+# Não tem agendamento: só roda quando o @AchadosFutricaBot chama (repository_dispatch) ou à mão (Run workflow).
+# Para desligar: Actions > ml-cupons > ... > Disable workflow (o resto continua igual).
+on:
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "verificar (só leitura) | adicionar | link"
+        default: "verificar"
+      itens:
+        description: "códigos (adicionar) ou links (link), separados por espaço"
+        default: ""
+  repository_dispatch:
+    types: [ml-cupom, ml-link, ml-verificar]
+
+concurrency:
+  group: ml-cupons
+  cancel-in-progress: false
+
+jobs:
+  ml:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright==1.49.1 && python -m playwright install --with-deps chromium
+      - name: Rodar
+        env:
+          ML_COOKIES: ${{ secrets.ML_COOKIES }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ADMIN: ${{ secrets.TG_CHAT_ADMIN }}
+          MODO: ${{ github.event.inputs.modo || github.event.client_payload.modo || 'adicionar' }}
+          ITENS: ${{ github.event.inputs.itens || github.event.client_payload.itens }}
+        run: python -m promo_bot.ml_cupons_nuvem
