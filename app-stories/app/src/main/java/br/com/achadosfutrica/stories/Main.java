@@ -150,6 +150,8 @@ public class Main extends Activity {
     }
 
     void processar(Intent it) {
+        // 1.16: cupom do Mercado Livre (caminho separado; não mexe no Stories)
+        if (it != null && MlCupom.ehMl(it.getData())) { MlCupom.abrir(this, it.getData()); finish(); return; }
         final String id = pegarId(it != null ? it.getData() : null);
         if (id == null) { abrirConfiguracao(); return; }
         if (!temInstagram()) { aviso("O Instagram não está instalado."); finish(); return; }

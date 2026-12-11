@@ -53,12 +53,15 @@ public class Postador extends AccessibilityService {
     static String status = "Parado.";
 
     // ---------- ciclo de vida ----------
-    @Override protected void onServiceConnected() { eu = this; }
+    @Override protected void onServiceConnected() { eu = this; h.postDelayed(this::mlLaco, 20000); }
     @Override public void onDestroy() { if (eu == this) eu = null; parar("Serviço desligado."); super.onDestroy(); }
     @Override public void onInterrupt() { }
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
+        // 1.16: cupom do Mercado Livre (caminho separado do Stories)
+        String pk = (e == null || e.getPackageName() == null) ? "" : e.getPackageName().toString();
+        if (MlCupom.pacote(pk)) { try { mlTentar(); } catch (Exception ignored) { } return; }
         if (!rodando) return;
         // checagem rápida de avisos de bloqueio/erro a cada mudança de tela do Instagram
         try {
@@ -334,6 +337,132 @@ public class Postador extends AccessibilityService {
     }
 
     long faixa(int a, int b) { return a + rnd.nextInt(Math.max(1, b - a)); }
+
+    // ---------- 1.16: cupom do Mercado Livre ----------
+    long mlUltimo = 0;
+    static final String[] ML_ABRIR = {"adicionar cupom", "inserir código", "inserir codigo", "ingresar código", "ingresar codigo",
+            "tenho um código", "tenho um codigo", "adicionar código", "adicionar codigo", "resgatar cupom"};
+    static final String[] ML_BOTAO = {"Adicionar", "Aplicar", "Resgatar", "Usar cupom", "Confirmar", "Agregar", "Ativar"};
+    static final String[] ML_OK = {"cupom adicionado", "cupom ativado", "cupom aplicado", "adicionamos", "já tem esse cupom",
+            "já tem este cupom", "ja tem esse cupom", "cupom resgatado"};
+    static final String[] ML_ERRO = {"inválido", "invalido", "não existe", "nao existe", "expirou", "expirado", "esgotado",
+            "não é válido", "nao e valido", "não está disponível", "nao esta disponivel", "não foi possível", "nao foi possivel"};
+
+    void mlTentar() {
+        long ag = System.currentTimeMillis();
+        if (ag - mlUltimo < 600) return;
+        mlUltimo = ag;
+        SharedPreferences p = MlCupom.p(this);
+        String fila = p.getString("fila", "");
+        if (fila.isEmpty()) return;
+        String[] cods = fila.split(",");
+        String cod = cods[0];
+        if (ag - p.getLong("em", 0) > MlCupom.VALIDADE) { mlProximo(p, cods, false, "tempo esgotado"); return; }
+        AccessibilityNodeInfo r = raiz();
+        if (r == null) return;
+        int etapa = p.getInt("etapa", 0);
+        if (etapa == 2) {
+            if (achar(r, ML_OK, false) != null) { mlProximo(p, cods, true, ""); return; }
+            AccessibilityNodeInfo er = achar(r, ML_ERRO, false);
+            if (er != null) {
+                CharSequence t = er.getText() != null ? er.getText() : er.getContentDescription();
+                mlProximo(p, cods, false, t == null ? "recusado" : t.toString()); return;
+            }
+            if (ag - p.getLong("etapaEm", 0) > 15000) { mlProximo(p, cods, false, "sem confirmação do ML"); }
+            return;
+        }
+        List<AccessibilityNodeInfo> ed = editaveis(r);
+        if (etapa == 0) {
+            AccessibilityNodeInfo campo = mlCampo(ed, p.getBoolean("abriu", false));
+            if (campo != null) {
+                if (escrever(campo, cod)) p.edit().putInt("etapa", 1).putLong("etapaEm", ag).apply();
+                return;
+            }
+            if (ag - p.getLong("etapaEm", 0) > 3000) {
+                AccessibilityNodeInfo ab = achar(r, ML_ABRIR, false);
+                if (ab != null) { clicar(ab); p.edit().putLong("etapaEm", ag).putBoolean("abriu", true).apply(); }
+            }
+            return;
+        }
+        // etapa 1: código escrito -> toca no botão de confirmar
+        if (ag - p.getLong("etapaEm", 0) < 800) return;
+        AccessibilityNodeInfo bt = achar(r, ML_BOTAO, true);
+        if (bt != null) { clicar(bt); p.edit().putInt("etapa", 2).putLong("etapaEm", ag).apply(); }
+        else if (ag - p.getLong("etapaEm", 0) > 10000) mlProximo(p, cods, false, "não achei o botão de adicionar");
+    }
+
+    void toastCurto(String s) { h.post(() -> Toast.makeText(getApplicationContext(), s, Toast.LENGTH_LONG).show()); }
+
+    /** a cada 60 s: se o robô mandou cupom ML novo e o celular está livre, adiciona sozinho */
+    void mlLaco() {
+        if (eu != this) return;
+        h.postDelayed(this::mlLaco, 60000);
+        try {
+            SharedPreferences p = MlCupom.p(this);
+            String fila = p.getString("fila", "");
+            if (!fila.isEmpty()) {
+                // trabalho em andamento travado (a página do ML não abriu) -> encerra com aviso
+                if (System.currentTimeMillis() - p.getLong("em", 0) > MlCupom.VALIDADE + 30000)
+                    mlProximo(p, fila.split(","), false, "a página do ML não abriu");
+                return;
+            }
+            if (rodando || !telaLivre()) return;
+            new Thread(() -> {
+                List<String> cods = MlCupom.pendentes();
+                if (cods.isEmpty()) return;
+                h.post(() -> {
+                    if (!MlCupom.iniciar(this, cods, true))
+                        for (String c : cods) { MlCupom.informar(c, false, "não consegui abrir o ML"); }
+                });
+            }).start();
+        } catch (Exception ignored) { }
+    }
+
+    boolean telaLivre() {
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            android.app.KeyguardManager km = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+            return pm.isInteractive() && !km.isKeyguardLocked();
+        } catch (Exception e) { return false; }
+    }
+
+    /** campo do código: nunca a barra de endereço nem a busca de produtos */
+    static AccessibilityNodeInfo mlCampo(List<AccessibilityNodeInfo> ed, boolean abriu) {
+        AccessibilityNodeInfo generico = null;
+        for (AccessibilityNodeInfo n : ed) {
+            String id = n.getViewIdResourceName() == null ? "" : n.getViewIdResourceName().toLowerCase(Locale.ROOT);
+            String t = ((n.getText() == null ? "" : n.getText()) + " " + (android.os.Build.VERSION.SDK_INT >= 26 && n.getHintText() != null ? n.getHintText() : "") + " "
+                    + (n.getContentDescription() == null ? "" : n.getContentDescription())).toLowerCase(Locale.ROOT);
+            if (id.contains("url") || id.contains("location") || id.contains("search") || id.contains("omnibox")
+                    || t.contains("buscar") || t.contains("pesquis") || t.contains("search") || t.contains("http")) continue;
+            if (t.contains("cód") || t.contains("codigo") || t.contains("cupom") || t.contains("cupón")) return n;
+            if (generico == null) generico = n;
+        }
+        return abriu ? generico : null;
+    }
+
+    void mlProximo(SharedPreferences p, String[] cods, boolean ok, String motivo) {
+        String cod = cods[0];
+        toastCurto(ok ? "✅ Cupom " + cod + " adicionado no ML" : "⚠️ Celular não conseguiu adicionar o cupom " + cod + " no ML");
+        MlCupom.informar(cod, ok, motivo);
+        StringBuilder resto = new StringBuilder();
+        for (int i = 1; i < cods.length; i++) { if (resto.length() > 0) resto.append(","); resto.append(cods[i]); }
+        if (resto.length() == 0) {
+            boolean auto = p.getBoolean("auto", false);
+            p.edit().remove("fila").remove("abriu").remove("auto").apply();
+            if (auto) h.postDelayed(() -> { try { performGlobalAction(GLOBAL_ACTION_BACK); } catch (Exception ignored) { } }, 1500);   // volta ao que você estava usando
+            return;
+        }
+        String prox = resto.toString().split(",")[0];
+        MlCupom.copiar(this, prox);
+        p.edit().putString("fila", resto.toString()).putLong("em", System.currentTimeMillis()).putInt("etapa", 0).putLong("etapaEm", 0).putBoolean("abriu", false).apply();
+        // recarrega a página de cupons para o próximo código
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(MlCupom.URL_ML));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception ignored) { }
+    }
 
     // ---------- leitura da tela ----------
     AccessibilityNodeInfo raiz() {
