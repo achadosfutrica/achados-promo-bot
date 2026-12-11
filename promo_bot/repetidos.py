@@ -17,7 +17,7 @@ from . import texto as T
 
 _IDS = [
     re.compile(r"(?:/dp/|/gp/product/|/gp/aw/d/)([A-Z0-9]{10})", re.I),       # Amazon ASIN
-    re.compile(r"\bMLB-?(\d{6,})", re.I),                                      # Mercado Livre
+    re.compile(r"\bMLBU?-?(\d{6,})", re.I),                                    # Mercado Livre (MLB123, MLB-123, MLBU123 -> anuncio de usuario/variacao)
     re.compile(r"i\.(\d+)\.(\d{6,})"),                                         # Shopee i.loja.item
     re.compile(r"shopee\.com\.br/product/(\d+)/(\d+)"),
     re.compile(r"magazineluiza\.com\.br/.*/p/([a-z0-9]{6,})/", re.I),
