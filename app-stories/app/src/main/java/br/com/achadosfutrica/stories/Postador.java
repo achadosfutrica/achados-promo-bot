@@ -59,6 +59,9 @@ public class Postador extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
+        // 1.16: cupom do Mercado Livre (caminho separado do Stories)
+        String pk = (e == null || e.getPackageName() == null) ? "" : e.getPackageName().toString();
+        if (MlCupom.pacote(pk)) { try { mlTentar(); } catch (Exception ignored) { } return; }
         if (!rodando) return;
         // checagem rápida de avisos de bloqueio/erro a cada mudança de tela do Instagram
         try {
@@ -334,6 +337,90 @@ public class Postador extends AccessibilityService {
     }
 
     long faixa(int a, int b) { return a + rnd.nextInt(Math.max(1, b - a)); }
+
+    // ---------- 1.16: cupom do Mercado Livre ----------
+    long mlUltimo = 0;
+    static final String[] ML_ABRIR = {"adicionar cupom", "inserir código", "inserir codigo", "ingresar código", "ingresar codigo",
+            "tenho um código", "tenho um codigo", "adicionar código", "adicionar codigo", "resgatar cupom"};
+    static final String[] ML_BOTAO = {"Adicionar", "Aplicar", "Resgatar", "Usar cupom", "Confirmar", "Agregar", "Ativar"};
+    static final String[] ML_OK = {"cupom adicionado", "cupom ativado", "cupom aplicado", "adicionamos", "já tem esse cupom",
+            "já tem este cupom", "ja tem esse cupom", "cupom resgatado"};
+    static final String[] ML_ERRO = {"inválido", "invalido", "não existe", "nao existe", "expirou", "expirado", "esgotado",
+            "não é válido", "nao e valido", "não está disponível", "nao esta disponivel", "não foi possível", "nao foi possivel"};
+
+    void mlTentar() {
+        long ag = System.currentTimeMillis();
+        if (ag - mlUltimo < 600) return;
+        mlUltimo = ag;
+        SharedPreferences p = MlCupom.p(this);
+        String fila = p.getString("fila", "");
+        if (fila.isEmpty()) return;
+        String[] cods = fila.split(",");
+        String cod = cods[0];
+        if (ag - p.getLong("em", 0) > MlCupom.VALIDADE) { mlProximo(p, cods, "⚠️ Não consegui adicionar o cupom " + cod + " no ML – tempo esgotado. O código está copiado: cole na página."); return; }
+        AccessibilityNodeInfo r = raiz();
+        if (r == null) return;
+        int etapa = p.getInt("etapa", 0);
+        if (etapa == 2) {
+            if (achar(r, ML_OK, false) != null) { mlProximo(p, cods, "✅ Cupom " + cod + " adicionado no Mercado Livre."); return; }
+            AccessibilityNodeInfo er = achar(r, ML_ERRO, false);
+            if (er != null) {
+                CharSequence t = er.getText() != null ? er.getText() : er.getContentDescription();
+                mlProximo(p, cods, "⚠️ Não consegui adicionar o cupom " + cod + " no ML – " + (t == null ? "recusado" : t)); return;
+            }
+            if (ag - p.getLong("etapaEm", 0) > 15000) { mlProximo(p, cods, "⚠️ Cupom " + cod + ": não vi a confirmação do ML. Confira na página de cupons."); }
+            return;
+        }
+        List<AccessibilityNodeInfo> ed = editaveis(r);
+        if (etapa == 0) {
+            AccessibilityNodeInfo campo = mlCampo(ed, p.getBoolean("abriu", false));
+            if (campo != null) {
+                if (escrever(campo, cod)) p.edit().putInt("etapa", 1).putLong("etapaEm", ag).apply();
+                return;
+            }
+            if (ag - p.getLong("etapaEm", 0) > 3000) {
+                AccessibilityNodeInfo ab = achar(r, ML_ABRIR, false);
+                if (ab != null) { clicar(ab); p.edit().putLong("etapaEm", ag).putBoolean("abriu", true).apply(); }
+            }
+            return;
+        }
+        // etapa 1: código escrito -> toca no botão de confirmar
+        if (ag - p.getLong("etapaEm", 0) < 800) return;
+        AccessibilityNodeInfo bt = achar(r, ML_BOTAO, true);
+        if (bt != null) { clicar(bt); p.edit().putInt("etapa", 2).putLong("etapaEm", ag).apply(); }
+        else if (ag - p.getLong("etapaEm", 0) > 10000) mlProximo(p, cods, "⚠️ Não consegui adicionar o cupom " + cod + " no ML – não achei o botão de adicionar. O código está copiado: cole na página.");
+    }
+
+    /** campo do código: nunca a barra de endereço nem a busca de produtos */
+    static AccessibilityNodeInfo mlCampo(List<AccessibilityNodeInfo> ed, boolean abriu) {
+        AccessibilityNodeInfo generico = null;
+        for (AccessibilityNodeInfo n : ed) {
+            String id = n.getViewIdResourceName() == null ? "" : n.getViewIdResourceName().toLowerCase(Locale.ROOT);
+            String t = ((n.getText() == null ? "" : n.getText()) + " " + (android.os.Build.VERSION.SDK_INT >= 26 && n.getHintText() != null ? n.getHintText() : "") + " "
+                    + (n.getContentDescription() == null ? "" : n.getContentDescription())).toLowerCase(Locale.ROOT);
+            if (id.contains("url") || id.contains("location") || id.contains("search") || id.contains("omnibox")
+                    || t.contains("buscar") || t.contains("pesquis") || t.contains("search") || t.contains("http")) continue;
+            if (t.contains("cód") || t.contains("codigo") || t.contains("cupom") || t.contains("cupón")) return n;
+            if (generico == null) generico = n;
+        }
+        return abriu ? generico : null;
+    }
+
+    void mlProximo(SharedPreferences p, String[] cods, String msg) {
+        toast(msg);
+        StringBuilder resto = new StringBuilder();
+        for (int i = 1; i < cods.length; i++) { if (resto.length() > 0) resto.append(","); resto.append(cods[i]); }
+        if (resto.length() == 0) { p.edit().remove("fila").remove("abriu").apply(); return; }
+        String prox = resto.toString().split(",")[0];
+        MlCupom.copiar(this, prox);
+        p.edit().putString("fila", resto.toString()).putLong("em", System.currentTimeMillis()).putInt("etapa", 0).putLong("etapaEm", 0).putBoolean("abriu", false).apply();
+        // recarrega a página de cupons para o próximo código
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(MlCupom.URL_ML));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception ignored) { }
+    }
 
     // ---------- leitura da tela ----------
     AccessibilityNodeInfo raiz() {
