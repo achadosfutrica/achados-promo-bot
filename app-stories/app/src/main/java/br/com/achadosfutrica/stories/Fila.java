@@ -102,6 +102,40 @@ public class Fila extends Activity {
 
     @Override protected void onDestroy() { ui.removeCallbacksAndMessages(null); super.onDestroy(); }
 
+    // 1.20: guarda o que você marcou (e o "a partir do Nº") para não perder ao sair do app ou mudar a tela dividida
+    @Override protected void onPause() { super.onPause(); salvarMarcas(); }
+
+    void salvarMarcas() {
+        if (lista.isEmpty() || lista.size() != marcas.size()) return;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < marcas.size(); i++) if (marcas.get(i).isChecked()) sb.append(lista.get(i)[0]).append(',');
+        Postador.prefs(this).edit().putString("ui_dia", hojeIso()).putString("ui_marcas", sb.toString())
+                .putString("ui_desde", etDesde == null ? "" : etDesde.getText().toString()).putBoolean("ui_salvo", true).apply();
+    }
+
+    /** depois de buscar: devolve as marcas e o filtro salvos hoje (novos templates que chegaram depois do Nº entram marcados) */
+    void restaurarMarcas() {
+        android.content.SharedPreferences sp = Postador.prefs(this);
+        if (!sp.getBoolean("ui_salvo", false) || !hojeIso().equals(sp.getString("ui_dia", ""))) return;
+        String desdeTxt = sp.getString("ui_desde", "");
+        if (etDesde != null && etDesde.getText().toString().isEmpty()) etDesde.setText(desdeTxt);
+        int desde = numero(desdeTxt);
+        String sel = "," + sp.getString("ui_marcas", "");
+        int maxSalvo = 0;
+        for (String[] it : lista) if (sel.contains("," + it[0] + ",")) maxSalvo = Math.max(maxSalvo, numero(it[2]));
+        Set<String> ja = Postador.postados(this);
+        for (int i = 0; i < marcas.size(); i++) {
+            String[] it = lista.get(i);
+            int n = numero(it[2]);
+            boolean antes = desde > 0 && n < desde;
+            boolean feito = ja.contains(it[0]) || "1".equals(it[5]);
+            boolean novo = n > maxSalvo && maxSalvo > 0;   // chegou depois que você marcou
+            marcas.get(i).setChecked(!antes && !feito && (sel.contains("," + it[0] + ",") || novo));
+            marcas.get(i).setVisibility(antes ? android.view.View.GONE : android.view.View.VISIBLE);
+        }
+        contar();
+    }
+
     static String hojeIso() { return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()); }
 
     static int numero(String n) { try { return Integer.parseInt(n.trim()); } catch (Exception e) { return 0; } }
@@ -167,7 +201,7 @@ public class Fila extends Activity {
             caixaLista.addView(cb);
         }
         if (l.isEmpty()) tvLista.setText("Nenhum template hoje (" + dia.substring(8) + "/" + dia.substring(5, 7) + ") ainda.");
-        else contar();
+        else { contar(); restaurarMarcas(); }
     }
 
     /** desde = -1: todas as não postadas; senão, as não postadas com Nº >= desde */
@@ -181,6 +215,7 @@ public class Fila extends Activity {
             marcas.get(i).setVisibility(antes ? android.view.View.GONE : android.view.View.VISIBLE);
         }
         contar();
+        salvarMarcas();
     }
 
     void contar() {

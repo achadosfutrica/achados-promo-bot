@@ -171,9 +171,47 @@ public class Postador extends AccessibilityService {
         AccessibilityNodeInfo b = achar(raiz(), new String[]{"Figurinhas", "Figurinha", "Stickers", "Sticker"}, false);
         if (b != null) clicar(b);
         else tocarPct(0.91f, 0.15f);   // reserva (editor confirmado no passo 0)
-        esperar(new String[]{"Link"}, 5000, true,
+        esperar(new String[]{"Link"}, 3500, true,
                 n -> { clicar(n); depois(faixa(1500, 2500), this::passoUrl); },
-                () -> parar("Passo 2 (" + atualId + "): não achei a figurinha \"Link\". Fila parada."));
+                this::passoLinkBuscar);
+    }
+
+    /** 1.20: "Link" fora da área visível (tela dividida/bandeja pequena) -> procura "link" na busca da bandeja; depois tenta rolar */
+    void passoLinkBuscar() {
+        status(atualId + " · passo 2: procurando a figurinha Link");
+        AccessibilityNodeInfo busca = null;
+        for (AccessibilityNodeInfo n : editaveis(raiz())) { busca = n; break; }
+        if (busca == null) {
+            AccessibilityNodeInfo p = achar(raiz(), new String[]{"Pesquisar", "Search"}, false);
+            if (p != null) { clicar(p); }
+        }
+        final AccessibilityNodeInfo b0 = busca;
+        depois(faixa(800, 1300), () -> {
+            AccessibilityNodeInfo campo = b0;
+            if (campo == null) for (AccessibilityNodeInfo n : editaveis(raiz())) { campo = n; break; }
+            if (campo != null) escrever(campo, "link");
+            esperar(new String[]{"Link"}, 4000, true,
+                    n -> { clicar(n); depois(faixa(1500, 2500), this::passoUrl); },
+                    () -> {
+                        rolarBandeja();
+                        esperar(new String[]{"Link"}, 3000, true,
+                                n -> { clicar(n); depois(faixa(1500, 2500), this::passoUrl); },
+                                () -> parar("Passo 2 (" + atualId + "): não achei a figurinha \"Link\" (tela dividida? use o Instagram em tela cheia). Fila parada."));
+                    });
+        });
+    }
+
+    void rolarBandeja() {
+        AccessibilityNodeInfo r = raiz();
+        if (r == null) return;
+        java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>();
+        q.add(r);
+        while (!q.isEmpty()) {
+            AccessibilityNodeInfo n = q.poll();
+            if (n == null) continue;
+            if (n.isScrollable()) { n.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD); return; }
+            for (int i = 0; i < n.getChildCount(); i++) q.add(n.getChild(i));
+        }
     }
 
     void passoUrl() {
