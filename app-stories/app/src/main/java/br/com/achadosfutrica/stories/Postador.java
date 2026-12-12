@@ -134,6 +134,7 @@ public class Postador extends AccessibilityService {
         h.removeCallbacksAndMessages(null);
         status(motivo);
         if (estava) toast(motivo);
+        if (estava && motivo.startsWith("Passo")) { try { enviarDiagnostico(motivo); } catch (Exception ignored) { } }
     }
 
     void status(String s) {
@@ -211,7 +212,7 @@ public class Postador extends AccessibilityService {
         AccessibilityNodeInfo b = achar(raiz(), new String[]{"Figurinhas", "Figurinha", "Stickers", "Sticker"}, false);
         if (b != null) clicar(b);
         else tocarPct(0.91f, 0.15f);   // reserva (editor confirmado no passo 0)
-        esperar(new String[]{"Link"}, 3500, true,
+        esperarLink(3500,
                 n -> { clicar(n); depois(faixa(1500, 2500), this::passoUrl); },
                 this::passoLinkBuscar);
     }
@@ -229,16 +230,104 @@ public class Postador extends AccessibilityService {
         depois(faixa(800, 1300), () -> {
             AccessibilityNodeInfo campo = b0;
             if (campo == null) for (AccessibilityNodeInfo n : editaveis(raiz())) { campo = n; break; }
+            if (campo == null) { AccessibilityNodeInfo r0 = raiz(); if (r0 != null) { AccessibilityNodeInfo f = r0.findFocus(AccessibilityNodeInfo.FOCUS_INPUT); if (f != null && f.isEditable()) campo = f; } }
             if (campo != null) escrever(campo, "link");
-            esperar(new String[]{"Link"}, 4000, true,
+            esperarLink(4000,
                     n -> { clicar(n); depois(faixa(1500, 2500), this::passoUrl); },
                     () -> {
                         rolarBandeja();
-                        esperar(new String[]{"Link"}, 3000, true,
+                        esperarLink(3000,
                                 n -> { clicar(n); depois(faixa(1500, 2500), this::passoUrl); },
                                 () -> parar("Passo 2 (" + atualId + "): não achei a figurinha \"Link\" (tela dividida? use o Instagram em tela cheia). Fila parada.\nNa tela: " + textosVistos()));
                     });
         });
+    }
+
+    /** 1.23: a figurinha "Link" da bandeja (texto OU descrição; curto; nunca "Ativar notificações" nem URL) */
+    static AccessibilityNodeInfo acharLink(AccessibilityNodeInfo r) {
+        if (r == null) return null;
+        AccessibilityNodeInfo melhor = null;
+        java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>();
+        q.add(r);
+        int vistos = 0;
+        while (!q.isEmpty() && vistos++ < 3000) {
+            AccessibilityNodeInfo n = q.poll();
+            if (n == null) continue;
+            try {
+                if (n.isVisibleToUser() && !n.isEditable()) {
+                    for (CharSequence cs : new CharSequence[]{n.getText(), n.getContentDescription()}) {
+                        if (cs == null) continue;
+                        String x = cs.toString().trim().toLowerCase(Locale.ROOT);
+                        if (x.equals("link") || x.equals("figurinha de link") || x.equals("link sticker")) return n;
+                        if (melhor == null && x.length() <= 25 && x.contains("link") && !x.contains("http") && !x.contains("notific")
+                                && !x.contains("adicionar") && !x.contains("compre") && !x.contains("clique")) melhor = n;
+                    }
+                }
+                for (int i = 0; i < n.getChildCount(); i++) q.add(n.getChild(i));
+            } catch (Exception ignored) { }
+        }
+        return melhor;
+    }
+
+    void esperarLink(long limite, Achou ok, Runnable falha) {
+        final long g = geracao, fim = System.currentTimeMillis() + limite;
+        Runnable t = new Runnable() {
+            @Override public void run() {
+                if (!rodando || g != geracao) return;
+                AccessibilityNodeInfo r = raiz();
+                if (r != null && IG.contentEquals(r.getPackageName() == null ? "" : r.getPackageName())) {
+                    checarAvisos(r);
+                    if (!rodando) return;
+                    AccessibilityNodeInfo n = acharLink(r);
+                    if (n != null) { ok.ok(n); return; }
+                }
+                if (System.currentTimeMillis() > fim) { falha.run(); return; }
+                h.postDelayed(this, 300);
+            }
+        };
+        h.postDelayed(t, 300);
+    }
+
+    /** 1.23: quando a fila para num passo, manda ao servidor o que o serviço viu (todas as janelas) para eu ajustar */
+    void enviarDiagnostico(String motivo) {
+        final StringBuilder sb = new StringBuilder();
+        try {
+            sb.append("v1.23 ").append(new SimpleDateFormat("dd/MM HH:mm:ss", Locale.US).format(new Date())).append(" | ").append(motivo).append("\n");
+            for (android.view.accessibility.AccessibilityWindowInfo w : getWindows()) {
+                AccessibilityNodeInfo r = w.getRoot();
+                sb.append("== janela tipo=").append(w.getType()).append(" ativa=").append(w.isActive()).append(" pkg=")
+                        .append(r == null ? "null" : r.getPackageName()).append("\n");
+                if (r == null) continue;
+                java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>();
+                q.add(r);
+                int k = 0;
+                while (!q.isEmpty() && k++ < 500 && sb.length() < 55000) {
+                    AccessibilityNodeInfo n = q.poll();
+                    if (n == null) continue;
+                    Rect b = new Rect();
+                    n.getBoundsInScreen(b);
+                    CharSequence t = n.getText(), d = n.getContentDescription();
+                    String cls = n.getClassName() == null ? "" : n.getClassName().toString().replaceAll(".*\\.", "");
+                    if (t != null || d != null || n.isClickable() || n.isEditable())
+                        sb.append(cls).append(" t=").append(t).append(" d=").append(d).append(" c=").append(n.isClickable() ? 1 : 0)
+                                .append(" v=").append(n.isVisibleToUser() ? 1 : 0).append(" e=").append(n.isEditable() ? 1 : 0)
+                                .append(" ").append(b.toShortString()).append(" id=").append(n.getViewIdResourceName()).append("\n");
+                    for (int i = 0; i < n.getChildCount(); i++) q.add(n.getChild(i));
+                }
+            }
+        } catch (Exception e) { sb.append("erro ").append(e); }
+        new Thread(() -> {
+            java.net.HttpURLConnection c = null;
+            try {
+                c = (java.net.HttpURLConnection) new java.net.URL(Main.BASE + "/diag?k=" + MlCupom.K).openConnection();
+                c.setDoOutput(true);
+                c.setRequestMethod("POST");
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(10000);
+                c.getOutputStream().write(sb.toString().getBytes("UTF-8"));
+                c.getResponseCode();
+            } catch (Exception ignored) { } finally { if (c != null) c.disconnect(); }
+        }).start();
     }
 
     void rolarBandeja() {
@@ -272,7 +361,7 @@ public class Postador extends AccessibilityService {
                 },
                 () -> {
                     // a bandeja ainda aberta? toca de novo em "Link" (uma vez só)
-                    AccessibilityNodeInfo l = tentarDeNovo ? achar(raiz(), new String[]{"Link"}, true) : null;
+                    AccessibilityNodeInfo l = tentarDeNovo ? acharLink(raiz()) : null;
                     if (l != null && achar(raiz(), new String[]{"Pesquisar", "Search"}, false) != null) {
                         tocarCentro(l);
                         depois(faixa(1500, 2500), () -> passoUrl(false));
