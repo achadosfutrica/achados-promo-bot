@@ -54,14 +54,14 @@ public class Postador extends AccessibilityService {
 
     // ---------- ciclo de vida ----------
     @Override protected void onServiceConnected() { eu = this; h.postDelayed(this::mlLaco, 20000); }
-    @Override public void onDestroy() { if (eu == this) eu = null; parar("Serviço desligado."); super.onDestroy(); }
+    @Override public void onDestroy() { if (eu == this) eu = null; try { if (mlWeb != null) mlWeb.destruir(); } catch (Exception ignored) { } parar("Serviço desligado."); super.onDestroy(); }
     @Override public void onInterrupt() { }
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
         // 1.16: cupom do Mercado Livre (caminho separado do Stories)
         String pk = (e == null || e.getPackageName() == null) ? "" : e.getPackageName().toString();
-        if (MlCupom.pacote(pk)) { try { mlTentar(); } catch (Exception ignored) { } return; }
+        // 1.18: o cupom ML não usa mais o app do ML (página invisível MlWeb)
         if (!rodando) return;
         // checagem rápida de avisos de bloqueio/erro a cada mudança de tela do Instagram
         try {
@@ -393,29 +393,25 @@ public class Postador extends AccessibilityService {
 
     void toastCurto(String s) { h.post(() -> Toast.makeText(getApplicationContext(), s, Toast.LENGTH_LONG).show()); }
 
-    /** a cada 60 s: se o robô mandou cupom ML novo e o celular está livre, adiciona sozinho */
+    /** 1.18: a cada 60 s busca cupons ML novos do robô e adiciona numa página INVISÍVEL (não abre o app do ML) */
+    MlWeb mlWeb;
+    MlWeb ml() { if (mlWeb == null) mlWeb = new MlWeb(this); return mlWeb; }
     void mlLaco() {
         if (eu != this) return;
         h.postDelayed(this::mlLaco, 60000);
         try {
-            SharedPreferences p = MlCupom.p(this);
-            String fila = p.getString("fila", "");
-            if (!fila.isEmpty()) {
-                // trabalho em andamento travado (a página do ML não abriu) -> encerra com aviso
-                if (System.currentTimeMillis() - p.getLong("em", 0) > MlCupom.VALIDADE + 30000)
-                    mlProximo(p, fila.split(","), false, "a página do ML não abriu");
-                return;
-            }
-            if (rodando || !telaLivre()) return;
+            MlCupom.p(this).edit().remove("fila").apply();   // limpa trabalho antigo da 1.17
+            if (ml().ocupado() || !telaLigada()) return;
             new Thread(() -> {
                 List<String> cods = MlCupom.pendentes();
                 if (cods.isEmpty()) return;
-                h.post(() -> {
-                    if (!MlCupom.iniciar(this, cods, true))
-                        for (String c : cods) { MlCupom.informar(c, false, "não consegui abrir o ML"); }
-                });
+                h.post(() -> ml().rodar(cods));
             }).start();
         } catch (Exception ignored) { }
+    }
+
+    boolean telaLigada() {
+        try { return ((android.os.PowerManager) getSystemService(POWER_SERVICE)).isInteractive(); } catch (Exception e) { return false; }
     }
 
     boolean telaLivre() {

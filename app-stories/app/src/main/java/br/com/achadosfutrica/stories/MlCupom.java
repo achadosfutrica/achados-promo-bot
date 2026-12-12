@@ -42,7 +42,9 @@ public class MlCupom {
     static void abrir(Activity a, Uri u) {
         List<String> cods = codigos(u);
         if (cods.isEmpty()) { Toast.makeText(a, "Cupom ML: nenhum código no link.", Toast.LENGTH_LONG).show(); return; }
-        iniciar(a, cods, false);
+        Postador sv = Postador.eu;
+        if (sv == null) { Toast.makeText(a, "Ative o serviço Stories Achados (acessibilidade) para adicionar cupom ML.", Toast.LENGTH_LONG).show(); return; }
+        sv.h.post(() -> sv.ml().rodar(cods));   // 1.18: em segundo plano, sem abrir o ML
     }
 
     /** começa a adicionar os códigos (auto = veio da fila do robô, sem toque) */
@@ -79,7 +81,7 @@ public class MlCupom {
 
     static List<String> pendentes() {
         List<String> l = new ArrayList<>();
-        String r = get(FILA + "pend?k=" + K);
+        String r = get(FILA + "pend?v=2&k=" + K);
         if (r == null) return l;
         try {
             org.json.JSONArray a = new org.json.JSONArray(r);
