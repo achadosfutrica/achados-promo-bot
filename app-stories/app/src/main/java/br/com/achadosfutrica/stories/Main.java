@@ -161,15 +161,10 @@ public class Main extends Activity {
             return;
         }
         Uri dado = it != null ? it.getData() : null;
-        // 1.34: antes de postar, garante que o Instagram está na conta @achadosfutrica (troca se estiver na oscar_carvalho).
-        // O serviço abre o Instagram, troca a conta e reabre este mesmo link com conta=1.
+        // 1.35: quando o Stories abrir, o serviço olha a foto em "Seus stories". Se NÃO for a do Achados Futrica,
+        // troca a conta para achadosfutrica e reabre este mesmo link (conta=1). Se for a do Futrica, não faz nada.
         boolean contaOk = dado != null && ("1".equals(dado.getQueryParameter("conta")) || "1".equals(dado.getQueryParameter("fila")));
-        if (!contaOk && dado != null && Postador.eu != null && Postador.eu.precisaConferirConta()) {
-            final Uri volta = dado.buildUpon().appendQueryParameter("conta", "1").build();
-            Postador.eu.garantirConta(() -> Postador.eu.abrirLink(volta));
-            finish();
-            return;
-        }
+        if (!contaOk && dado != null && Postador.eu != null) Postador.eu.vigiarConta(dado.buildUpon().appendQueryParameter("conta", "1").build());
         foi = false;
         tentativa = 0;
         // 1.6: fecha já o Instagram que ficou em segundo plano (Stories antigo na memória), bem antes de abrir

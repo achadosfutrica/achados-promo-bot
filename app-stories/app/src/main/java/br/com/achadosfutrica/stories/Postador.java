@@ -172,17 +172,10 @@ public class Postador extends AccessibilityService {
         }
         atualId = it[0];
         atualLink = it[1];
-        // 1.34: confere/troca a conta do Instagram para @achadosfutrica antes de abrir o Stories
-        if (precisaConferirConta()) {
-            final long g = geracao;
-            status("Conferindo a conta do Instagram (" + CONTA + ")…");
-            garantirConta(() -> { if (rodando && g == geracao) abrirAtualJa(); });
-            return;
-        }
-        abrirAtualJa();
+        abrirAtualJa(false);
     }
 
-    void abrirAtualJa() {
+    void abrirAtualJa(boolean depoisDaTroca) {
         status("Abrindo " + atualId + " (" + (idx + 1) + "/" + itens.size() + ")…");
         try {
             Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("achadosstory://" + atualId + "?fila=1"));
@@ -194,8 +187,11 @@ public class Postador extends AccessibilityService {
             return;
         }
         // 0) o editor do Stories abriu COM A ARTE? (botão "Seus stories" ou campo de legenda)
-        esperar(new String[]{"Seus stories", "Seu story", "Your story", "Adicione uma legenda", "Add a caption", "Amigos próximos", "Close friends"}, 30000,
-                n -> depois(faixa(550, 850), this::passoFigurinha),
+        // 1.35: depois de trocar a conta, o Instagram está no início (que também tem "Seu story"): espera só o editor
+        String[] editor = depoisDaTroca ? new String[]{"Seus stories", "Adicione uma legenda", "Add a caption"}
+                : new String[]{"Seus stories", "Seu story", "Your story", "Adicione uma legenda", "Add a caption", "Amigos próximos", "Close friends"};
+        esperar(editor, 30000,
+                n -> depois(faixa(550, 850), () -> conferirContaFila(depoisDaTroca)),
                 () -> parar("Passo 0 (" + atualId + "): o editor do Stories não abriu com a arte (câmera?). Fila parada.\nNa tela: " + textosVistos()));
     }
 
@@ -812,14 +808,12 @@ public class Postador extends AccessibilityService {
 
     static String semEsquema(String s) { return s.trim().replaceFirst("^https?://", "").replaceAll("/+$", ""); }
 
-    // ---------- 1.34: conta do Instagram sempre @achadosfutrica ----------
+    // ---------- 1.35: conta do Instagram sempre @achadosfutrica ----------
+    // Só troca quando a foto em "Seus stories" (editor do Stories) NÃO é a do Achados Futrica (logo roxo/azul).
     static final String CONTA = "achadosfutrica";
-    static volatile long contaOkEm = 0;          // última vez que a conta foi conferida/trocada
-    volatile boolean trocandoConta = false;
+    volatile boolean trocandoConta = false, vigiando = false;
     final Handler hConta = new Handler(Looper.getMainLooper());   // separado: parar() da fila não mata a troca
-
-    /** confere de novo se passou mais de 90 s da última conferência (na fila, os stories seguidos não repetem a troca) */
-    boolean precisaConferirConta() { return System.currentTimeMillis() - contaOkEm > 90000; }
+    String corVista = "";
 
     void abrirLink(Uri u) {
         try {
@@ -828,6 +822,90 @@ public class Postador extends AccessibilityService {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
         } catch (Exception ignored) { }
+    }
+
+    /** botão "Seus stories" do editor do Stories */
+    AccessibilityNodeInfo botaoSeusStories(AccessibilityNodeInfo r) {
+        if (r == null || !IG.contentEquals(r.getPackageName() == null ? "" : r.getPackageName())) return null;
+        return achar(r, new String[]{"Seus stories", "Your story"}, true);
+    }
+
+    /** post pelo botão (fora da fila): espera o editor abrir e confere a foto */
+    void vigiarConta(Uri volta) {
+        if (vigiando || trocandoConta || rodando) return;
+        vigiando = true;
+        final long fim = System.currentTimeMillis() + 30000;
+        hConta.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (System.currentTimeMillis() > fim) { vigiando = false; return; }
+                AccessibilityNodeInfo b = botaoSeusStories(raiz());
+                if (b == null) { hConta.postDelayed(this, 400); return; }
+                hConta.postDelayed(() -> fotoDaConta(3, tipo -> {
+                    vigiando = false;
+                    if (tipo == 2) garantirConta(() -> abrirLink(volta));   // não é o Futrica: troca e reabre
+                    else if (tipo == 0) enviarDiagnostico("conta: nao deu para ver a foto (" + corVista + ")");
+                    // tipo 1 = Futrica: não faz nada
+                }), 700);
+            }
+        }, 600);
+    }
+
+    /** fila: editor aberto -> confere a foto antes das figurinhas */
+    void conferirContaFila(boolean depoisDaTroca) {
+        if (!rodando) return;
+        final long g = geracao;
+        fotoDaConta(3, tipo -> {
+            if (!rodando || g != geracao) return;
+            if (tipo == 2 && !depoisDaTroca) {
+                status("Conta errada no Instagram: trocando para " + CONTA + "…");
+                garantirConta(() -> { if (rodando && g == geracao) abrirAtualJa(true); });
+            } else passoFigurinha();
+        });
+    }
+
+    interface Tipo { void r(int tipo); }   // 0 = não deu para ver, 1 = Futrica, 2 = outra conta
+
+    /** tira um print e olha a cor média da foto redonda à esquerda de "Seus stories" */
+    void fotoDaConta(int tentativas, Tipo cb) {
+        AccessibilityNodeInfo bt = botaoSeusStories(raiz());
+        if (bt == null || android.os.Build.VERSION.SDK_INT < 30) { cb.r(0); return; }
+        Rect b = new Rect();
+        bt.getBoundsInScreen(b);
+        final int cx = b.left + Math.round(b.width() * 0.21f), cy = b.centerY(), rad = Math.max(6, Math.round(b.width() * 0.045f));
+        try {
+            takeScreenshot(android.view.Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
+                @Override public void onSuccess(ScreenshotResult s) {
+                    int tipo = 0;
+                    try {
+                        android.hardware.HardwareBuffer hb = s.getHardwareBuffer();
+                        android.graphics.Bitmap bm = android.graphics.Bitmap.wrapHardwareBuffer(hb, s.getColorSpace());
+                        android.graphics.Bitmap c = bm.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
+                        hb.close();
+                        long R = 0, G = 0, B = 0, n = 0;
+                        for (int x = cx - rad; x <= cx + rad; x++) for (int y = cy - rad; y <= cy + rad; y++) {
+                            if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > rad * rad || x < 0 || y < 0 || x >= c.getWidth() || y >= c.getHeight()) continue;
+                            int p = c.getPixel(x, y);
+                            R += (p >> 16) & 255; G += (p >> 8) & 255; B += p & 255; n++;
+                        }
+                        if (n > 20) {
+                            int r = (int) (R / n), gg = (int) (G / n), bb = (int) (B / n);
+                            corVista = r + "," + gg + "," + bb;
+                            int mx = Math.max(r, Math.max(gg, bb)), mn = Math.min(r, Math.min(gg, bb));
+                            if (bb > r + 25 && bb > gg + 40) tipo = 1;          // logo roxo/azul do Achados Futrica
+                            else if (mx - mn >= 20) tipo = 2;                   // foto colorida de outra conta
+                            else tipo = 0;                                      // cinza: foto ainda carregando
+                        }
+                    } catch (Exception e) { corVista = "erro " + e; }
+                    if (tipo == 0 && tentativas > 1) { hConta.postDelayed(() -> fotoDaConta(tentativas - 1, cb), 600); return; }
+                    cb.r(tipo);
+                }
+                @Override public void onFailure(int code) {
+                    corVista = "print falhou " + code;
+                    if (tentativas > 1) hConta.postDelayed(() -> fotoDaConta(tentativas - 1, cb), 600);
+                    else cb.r(0);
+                }
+            });
+        } catch (Exception e) { corVista = "print erro " + e; cb.r(0); }
     }
 
     /** abre o Instagram, segura o botão do perfil (lista de contas) e toca em achadosfutrica. Depois chama "depois".
@@ -847,7 +925,7 @@ public class Postador extends AccessibilityService {
         try {
             Intent i = getPackageManager().getLaunchIntentForPackage(IG);
             if (i == null) { acabar.run(); return; }
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);   // sai do editor e vai ao início
             startActivity(i);
         } catch (Exception e) { acabar.run(); return; }
         final String[] ADD = {"Adicionar conta", "Add Instagram account", "Add account"};
@@ -871,7 +949,6 @@ public class Postador extends AccessibilityService {
                 } else {                               // 3) se a lista ainda está aberta (já era essa conta), fecha
                     AccessibilityNodeInfo add = ig ? achar(r, ADD, false) : null;
                     if (add != null) performGlobalAction(GLOBAL_ACTION_BACK);
-                    contaOkEm = System.currentTimeMillis();
                     hConta.postDelayed(acabar, add != null ? 700 : 200);
                     return;
                 }
