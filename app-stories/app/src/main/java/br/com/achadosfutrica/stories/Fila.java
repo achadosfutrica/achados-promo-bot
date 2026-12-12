@@ -109,18 +109,18 @@ public class Fila extends Activity {
         if (lista.isEmpty() || lista.size() != marcas.size()) return;
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < marcas.size(); i++) if (marcas.get(i).isChecked()) sb.append(lista.get(i)[0]).append(',');
-        Postador.prefs(this).edit().putString("ui_dia", hojeIso()).putString("ui_marcas", sb.toString())
-                .putString("ui_desde", etDesde == null ? "" : etDesde.getText().toString()).putBoolean("ui_salvo", true).apply();
+        Postador.prefs(this).edit().putString("ui2_dia", hojeIso()).putString("ui2_marcas", sb.toString())
+                .putString("ui2_desde", etDesde == null ? "" : etDesde.getText().toString()).putBoolean("ui2_salvo", true).apply();
     }
 
     /** depois de buscar: devolve as marcas e o filtro salvos hoje (novos templates que chegaram depois do Nº entram marcados) */
     void restaurarMarcas() {
         android.content.SharedPreferences sp = Postador.prefs(this);
-        if (!sp.getBoolean("ui_salvo", false) || !hojeIso().equals(sp.getString("ui_dia", ""))) return;
-        String desdeTxt = sp.getString("ui_desde", "");
+        if (!sp.getBoolean("ui2_salvo", false) || !hojeIso().equals(sp.getString("ui2_dia", ""))) return;
+        String desdeTxt = sp.getString("ui2_desde", "");
         if (etDesde != null && etDesde.getText().toString().isEmpty()) etDesde.setText(desdeTxt);
         int desde = numero(desdeTxt);
-        String sel = "," + sp.getString("ui_marcas", "");
+        String sel = "," + sp.getString("ui2_marcas", "");
         int maxSalvo = 0;
         for (String[] it : lista) if (sel.contains("," + it[0] + ",")) maxSalvo = Math.max(maxSalvo, numero(it[2]));
         Set<String> ja = Postador.postados(this), lk = Postador.linksHoje(this);
@@ -129,7 +129,7 @@ public class Fila extends Activity {
             int n = numero(it[2]);
             boolean antes = desde > 0 && n < desde;
             boolean feito = (ja.contains(it[0]) || lk.contains(Postador.chaveLink(it[1]))) || "1".equals(it[5]);
-            boolean novo = n > maxSalvo && maxSalvo > 0;   // chegou depois que você marcou
+            boolean novo = desde > 0 && n > maxSalvo && maxSalvo > 0;   // só no modo "do Nº em diante": os que chegaram depois entram
             marcas.get(i).setChecked(!antes && !feito && (sel.contains("," + it[0] + ",") || novo));
             marcas.get(i).setVisibility(antes ? android.view.View.GONE : android.view.View.VISIBLE);
         }
@@ -193,10 +193,11 @@ public class Fila extends Activity {
                     + (it[3].isEmpty() ? "" : "\n" + it[3])
                     + (feito ? "\n✅ já postada (manual ou automático)" : "");
             cb.setText(rot);
-            cb.setTextColor(feito ? 0xFF9A9AB0 : Color.WHITE);
-            cb.setChecked(!feito);
+            cb.setTextColor(0xFF9A9AB0);
+            cb.setChecked(false);   // 1.28: começa tudo DESMARCADO — só posta o que você marcar
+            try { cb.setButtonTintList(android.content.res.ColorStateList.valueOf(0xFF39D98A)); } catch (Exception ignored) { }
             cb.setPadding(0, dp(6), 0, dp(6));
-            cb.setOnCheckedChangeListener((bv, on) -> contar());
+            cb.setOnCheckedChangeListener((bv, on) -> { pintar(bv, on); contar(); });
             marcas.add(cb);
             caixaLista.addView(cb);
         }
@@ -216,6 +217,13 @@ public class Fila extends Activity {
         }
         contar();
         salvarMarcas();
+    }
+
+    /** 1.28: marcado = verde e "VAI POSTAR"; desmarcado = cinza */
+    void pintar(android.widget.CompoundButton b, boolean on) {
+        String t = b.getText().toString().replace("▶ VAI POSTAR · ", "");
+        b.setText(on ? "▶ VAI POSTAR · " + t : t);
+        b.setTextColor(on ? 0xFF39D98A : 0xFF9A9AB0);
     }
 
     void contar() {
