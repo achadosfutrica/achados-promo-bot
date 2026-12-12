@@ -123,12 +123,12 @@ public class Fila extends Activity {
         String sel = "," + sp.getString("ui_marcas", "");
         int maxSalvo = 0;
         for (String[] it : lista) if (sel.contains("," + it[0] + ",")) maxSalvo = Math.max(maxSalvo, numero(it[2]));
-        Set<String> ja = Postador.postados(this);
+        Set<String> ja = Postador.postados(this), lk = Postador.linksHoje(this);
         for (int i = 0; i < marcas.size(); i++) {
             String[] it = lista.get(i);
             int n = numero(it[2]);
             boolean antes = desde > 0 && n < desde;
-            boolean feito = ja.contains(it[0]) || "1".equals(it[5]);
+            boolean feito = (ja.contains(it[0]) || lk.contains(Postador.chaveLink(it[1]))) || "1".equals(it[5]);
             boolean novo = n > maxSalvo && maxSalvo > 0;   // chegou depois que você marcou
             marcas.get(i).setChecked(!antes && !feito && (sel.contains("," + it[0] + ",") || novo));
             marcas.get(i).setVisibility(antes ? android.view.View.GONE : android.view.View.VISIBLE);
@@ -184,10 +184,10 @@ public class Fila extends Activity {
         lista.addAll(l);
         marcas.clear();
         caixaLista.removeAllViews();
-        Set<String> ja = Postador.postados(this);
+        Set<String> ja = Postador.postados(this), lk = Postador.linksHoje(this);
         for (String[] it : l) {
             CheckBox cb = new CheckBox(this);
-            boolean feito = ja.contains(it[0]) || "1".equals(it[5]);
+            boolean feito = (ja.contains(it[0]) || lk.contains(Postador.chaveLink(it[1]))) || "1".equals(it[5]);
             String rot = (it[2].isEmpty() ? it[0] : "Nº " + it[2])
                     + (it[4].isEmpty() ? "" : " · " + it[4])
                     + (it[3].isEmpty() ? "" : "\n" + it[3])
@@ -206,11 +206,11 @@ public class Fila extends Activity {
 
     /** desde = -1: todas as não postadas; senão, as não postadas com Nº >= desde */
     void marcar(int desde) {
-        Set<String> ja = Postador.postados(this);
+        Set<String> ja = Postador.postados(this), lk = Postador.linksHoje(this);
         for (int i = 0; i < marcas.size(); i++) {
             String[] it = lista.get(i);
             boolean antes = desde > 0 && numero(it[2]) < desde;   // 1.19: do Nº em diante, esconde os anteriores
-            boolean ok = !ja.contains(it[0]) && !"1".equals(it[5]) && !antes;
+            boolean ok = !(ja.contains(it[0]) || lk.contains(Postador.chaveLink(it[1]))) && !"1".equals(it[5]) && !antes;
             marcas.get(i).setChecked(ok);
             marcas.get(i).setVisibility(antes ? android.view.View.GONE : android.view.View.VISIBLE);
         }

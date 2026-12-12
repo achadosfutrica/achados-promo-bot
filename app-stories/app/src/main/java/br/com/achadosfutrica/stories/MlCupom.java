@@ -44,7 +44,7 @@ public class MlCupom {
         if (cods.isEmpty()) { Toast.makeText(a, "Cupom ML: nenhum código no link.", Toast.LENGTH_LONG).show(); return; }
         Postador sv = Postador.eu;
         if (sv == null) { Toast.makeText(a, "Ative o serviço Stories Achados (acessibilidade) para adicionar cupom ML.", Toast.LENGTH_LONG).show(); return; }
-        sv.h.post(() -> sv.ml().rodar(cods));   // 1.18: em segundo plano, sem abrir o ML
+        sv.hMl.post(() -> sv.ml().rodar(cods));   // 1.18: em segundo plano, sem abrir o ML
     }
 
     /** começa a adicionar os códigos (auto = veio da fila do robô, sem toque) */

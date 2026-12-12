@@ -53,7 +53,8 @@ public class Postador extends AccessibilityService {
     static String status = "Parado.";
 
     // ---------- ciclo de vida ----------
-    @Override protected void onServiceConnected() { eu = this; h.postDelayed(this::mlLaco, 20000); }
+    final Handler hMl = new Handler(Looper.getMainLooper());   // 1.22: separado, parar() da fila não mata os cupons ML
+    @Override protected void onServiceConnected() { eu = this; hMl.postDelayed(this::mlLaco, 20000); }
     @Override public void onDestroy() { if (eu == this) eu = null; try { if (mlWeb != null) mlWeb.destruir(); } catch (Exception ignored) { } parar("Serviço desligado."); super.onDestroy(); }
     @Override public void onInterrupt() { }
 
@@ -91,10 +92,31 @@ public class Postador extends AccessibilityService {
 
     static Set<String> postados(Context c) { return new HashSet<>(prefs(c).getStringSet("postados", new HashSet<>())); }
 
+    /** 1.22: mesmo produto (link) não é postado 2x no mesmo dia, mesmo vindo em artes diferentes */
+    static String chaveLink(String l) {
+        if (l == null) return "";
+        String x = l.trim().toLowerCase(Locale.ROOT).replaceFirst("^https?://", "").replaceFirst("^www\\.", "");
+        int q = x.indexOf('?'); if (q >= 0) x = x.substring(0, q);
+        return x.replaceAll("/+$", "");
+    }
+    static Set<String> linksHoje(Context c) {
+        SharedPreferences p = prefs(c);
+        if (!hoje().equals(p.getString("links_dia", ""))) return new HashSet<>();
+        return new HashSet<>(p.getStringSet("links", new HashSet<>()));
+    }
+    static void marcarLink(Context c, String link) {
+        String k = chaveLink(link);
+        if (k.isEmpty()) return;
+        Set<String> s = linksHoje(c);
+        s.add(k);
+        prefs(c).edit().putStringSet("links", s).putString("links_dia", hoje()).apply();
+    }
+
     void iniciar(List<String[]> lista) {
         if (rodando) return;
         itens.clear();
-        itens.addAll(lista);
+        Set<String> vistos = new HashSet<>();
+        for (String[] it : lista) if (vistos.add(chaveLink(it[1]))) itens.add(it);   // 1.22: link repetido na fila entra 1 vez só
         idx = 0;
         feitosNaRodada = 0;
         diaInicio = hoje();
@@ -141,7 +163,7 @@ public class Postador extends AccessibilityService {
     void abrirAtual() {
         if (!rodando) return;
         String[] it = itens.get(idx);
-        if (postados(this).contains(it[0])) {   // 1.15: já postada à mão enquanto a fila rodava -> pula
+        if (postados(this).contains(it[0]) || linksHoje(this).contains(chaveLink(it[1]))) {   // já postada (id ou mesmo produto hoje) -> pula
             status("Pulando " + it[0] + " (já postada).");
             idx++;
             depois(500, this::proximo);
@@ -214,7 +236,7 @@ public class Postador extends AccessibilityService {
                         rolarBandeja();
                         esperar(new String[]{"Link"}, 3000, true,
                                 n -> { clicar(n); depois(faixa(1500, 2500), this::passoUrl); },
-                                () -> parar("Passo 2 (" + atualId + "): não achei a figurinha \"Link\" (tela dividida? use o Instagram em tela cheia). Fila parada."));
+                                () -> parar("Passo 2 (" + atualId + "): não achei a figurinha \"Link\" (tela dividida? use o Instagram em tela cheia). Fila parada.\nNa tela: " + textosVistos()));
                     });
         });
     }
@@ -232,16 +254,36 @@ public class Postador extends AccessibilityService {
         }
     }
 
-    void passoUrl() {
+    void passoUrl() { passoUrl(true); }
+
+    void passoUrl(boolean tentarDeNovo) {
         status(atualId + " · passo 3: colando o link");
-        esperar(new String[]{"Adicionar link", "Add link"}, 5000,
+        esperar(new String[]{"Adicionar link", "Add link"}, tentarDeNovo ? 3500 : 5000,
                 n -> {
                     List<AccessibilityNodeInfo> ed = editaveis(raiz());
                     if (ed.isEmpty()) { parar("Passo 3 (" + atualId + "): não achei o campo URL. Fila parada."); return; }
-                    if (!escrever(ed.get(0), atualLink)) { parar("Passo 3 (" + atualId + "): não consegui colar o link. Fila parada."); return; }
+                    AccessibilityNodeInfo campoUrl = ed.get(0);
+                    for (AccessibilityNodeInfo e : ed) {
+                        String hh = ((e.getText() == null ? "" : e.getText()) + " " + (android.os.Build.VERSION.SDK_INT >= 26 && e.getHintText() != null ? e.getHintText() : "")).toLowerCase(Locale.ROOT);
+                        if (hh.contains("exemplo") || hh.contains("http") || hh.contains("url")) { campoUrl = e; break; }
+                    }
+                    if (!escrever(campoUrl, atualLink)) { parar("Passo 3 (" + atualId + "): não consegui colar o link. Fila parada."); return; }
                     depois(faixa(3500, 6000), this::passoPersonalizar);   // o Instagram valida o link nesse tempo
                 },
-                () -> parar("Passo 3 (" + atualId + "): a tela \"Adicionar link\" não abriu. Fila parada."));
+                () -> {
+                    // a bandeja ainda aberta? toca de novo em "Link" (uma vez só)
+                    AccessibilityNodeInfo l = tentarDeNovo ? achar(raiz(), new String[]{"Link"}, true) : null;
+                    if (l != null && achar(raiz(), new String[]{"Pesquisar", "Search"}, false) != null) {
+                        tocarCentro(l);
+                        depois(faixa(1500, 2500), () -> passoUrl(false));
+                    } else parar("Passo 3 (" + atualId + "): a tela \"Adicionar link\" não abriu. Fila parada.\nNa tela: " + textosVistos());
+                });
+    }
+
+    void tocarCentro(AccessibilityNodeInfo n) {
+        Rect r = new Rect();
+        n.getBoundsInScreen(r);
+        if (r.width() > 0 && r.height() > 0) tocar(r.exactCenterX(), r.exactCenterY());
     }
 
     void passoPersonalizar() {
@@ -303,6 +345,7 @@ public class Postador extends AccessibilityService {
         esperarSumir(new String[]{"Seus stories", "Adicione uma legenda", "Add a caption"}, 10000,
                 () -> {
                     marcarPostado(atualId);
+                    marcarLink(this, atualLink);
                     feitosNaRodada++;
                     idx++;
                     long envio = faixa(12000, 20000);
@@ -454,14 +497,14 @@ public class Postador extends AccessibilityService {
     MlWeb ml() { if (mlWeb == null) mlWeb = new MlWeb(this); return mlWeb; }
     void mlLaco() {
         if (eu != this) return;
-        h.postDelayed(this::mlLaco, 60000);
+        hMl.postDelayed(this::mlLaco, 60000);
         try {
             MlCupom.p(this).edit().remove("fila").apply();   // limpa trabalho antigo da 1.17
             if (ml().ocupado() || !telaLigada()) return;
             new Thread(() -> {
                 List<String> cods = MlCupom.pendentes();
                 if (cods.isEmpty()) return;
-                h.post(() -> ml().rodar(cods));
+                hMl.post(() -> ml().rodar(cods));
             }).start();
         } catch (Exception ignored) { }
     }
@@ -537,9 +580,9 @@ public class Postador extends AccessibilityService {
             String t = n.getText() == null ? "" : n.getText().toString().trim().toLowerCase(Locale.ROOT);
             String d = n.getContentDescription() == null ? "" : n.getContentDescription().toString().trim().toLowerCase(Locale.ROOT);
             if (android.os.Build.VERSION.SDK_INT >= 26 && n.getHintText() != null) d = d + " " + n.getHintText().toString().trim().toLowerCase(Locale.ROOT);
-            for (String a : alvos) {
+            if (n.isVisibleToUser()) for (String a : alvos) {   // 1.22: só o que está de fato na tela
                 String x = a.toLowerCase(Locale.ROOT);
-                if (exato ? (t.equals(x) || d.equals(x)) : (t.contains(x) || d.contains(x))) return n;
+                if (exato ? (t.equals(x) || d.trim().equals(x)) : (t.contains(x) || d.contains(x))) return n;
             }
             for (int i = 0; i < n.getChildCount(); i++) {
                 AccessibilityNodeInfo r = achar(n.getChild(i), alvos, exato);
@@ -551,6 +594,7 @@ public class Postador extends AccessibilityService {
 
     static List<AccessibilityNodeInfo> editaveis(AccessibilityNodeInfo n) {
         List<AccessibilityNodeInfo> l = new ArrayList<>();
+        if (n == null || !IG.contentEquals(n.getPackageName() == null ? "" : n.getPackageName())) return l;   // 1.22: só escreve dentro do Instagram
         juntarEditaveis(n, l);
         return l;
     }
@@ -579,11 +623,18 @@ public class Postador extends AccessibilityService {
     }
 
     void clicar(AccessibilityNodeInfo n) {
-        AccessibilityNodeInfo c = n;
-        for (int i = 0; i < 6 && c != null && !c.isClickable(); i++) c = c.getParent();
-        if (c != null && c.isClickable() && c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
+        // 1.22: toca no PRÓPRIO elemento achado (antes subia até um "pai" clicável, que na bandeja de figurinhas
+        // podia ser outro item -> tocava em "Ativar notificações" em vez de "Link")
+        if (n.isClickable() && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
         Rect r = new Rect();
         n.getBoundsInScreen(r);
+        DisplayMetrics dm = tela();
+        if (r.width() <= 0 || r.height() <= 0 || r.centerX() < 0 || r.centerY() < 0 || r.centerX() > dm.widthPixels || r.centerY() > dm.heightPixels) {
+            AccessibilityNodeInfo c = n.getParent();
+            for (int i = 0; i < 2 && c != null && !c.isClickable(); i++) c = c.getParent();
+            if (c != null && c.isClickable()) c.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+            return;
+        }
         // toque dentro do botão, com pequena variação (não sempre no mesmo pixel)
         tocar(r.exactCenterX() + (rnd.nextFloat() - 0.5f) * r.width() * 0.3f,
                 r.exactCenterY() + (rnd.nextFloat() - 0.5f) * r.height() * 0.3f);
