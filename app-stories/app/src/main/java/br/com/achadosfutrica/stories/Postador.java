@@ -160,9 +160,27 @@ public class Postador extends AccessibilityService {
             return;
         }
         // 0) o editor do Stories abriu COM A ARTE? (botão "Seus stories" ou campo de legenda)
-        esperar(new String[]{"Seus stories", "Seu story", "Your story", "Adicione uma legenda", "Add a caption"}, 15000,
+        esperar(new String[]{"Seus stories", "Seu story", "Your story", "Adicione uma legenda", "Add a caption", "Amigos próximos", "Close friends"}, 30000,
                 n -> depois(faixa(1500, 2500), this::passoFigurinha),
-                () -> parar("Passo 0 (" + atualId + "): o editor do Stories não abriu com a arte (câmera?). Fila parada."));
+                () -> parar("Passo 0 (" + atualId + "): o editor do Stories não abriu com a arte (câmera?). Fila parada.\nNa tela: " + textosVistos()));
+    }
+
+    /** 1.21: diagnóstico — o que o serviço está enxergando (para ajustar se o Instagram mudar) */
+    String textosVistos() {
+        AccessibilityNodeInfo r = raiz();
+        if (r == null) return "(nenhuma janela)";
+        StringBuilder sb = new StringBuilder(r.getPackageName() == null ? "?" : r.getPackageName().toString()).append(": ");
+        java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>();
+        q.add(r);
+        int k = 0;
+        while (!q.isEmpty() && k < 14) {
+            AccessibilityNodeInfo n = q.poll();
+            if (n == null) continue;
+            CharSequence t = n.getText() != null ? n.getText() : n.getContentDescription();
+            if (t != null && t.length() > 0 && t.length() < 40) { sb.append(t).append(" | "); k++; }
+            for (int i = 0; i < n.getChildCount(); i++) q.add(n.getChild(i));
+        }
+        return sb.toString();
     }
 
     // ---------- passos ----------
@@ -500,7 +518,16 @@ public class Postador extends AccessibilityService {
 
     // ---------- leitura da tela ----------
     AccessibilityNodeInfo raiz() {
-        try { return getRootInActiveWindow(); } catch (Exception e) { return null; }
+        // 1.21: procura a janela do Instagram entre todas (a janela "ativa" pode ser outra: aviso "Copiado", teclado, tela dividida)
+        try {
+            AccessibilityNodeInfo a = getRootInActiveWindow();
+            if (a != null && IG.contentEquals(a.getPackageName() == null ? "" : a.getPackageName())) return a;
+            for (android.view.accessibility.AccessibilityWindowInfo w : getWindows()) {
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r != null && IG.contentEquals(r.getPackageName() == null ? "" : r.getPackageName())) return r;
+            }
+            return a;
+        } catch (Exception e) { return null; }
     }
 
     /** procura por texto OU descrição (sem diferenciar maiúsculas). exato = texto inteiro igual. */
@@ -509,6 +536,7 @@ public class Postador extends AccessibilityService {
         try {
             String t = n.getText() == null ? "" : n.getText().toString().trim().toLowerCase(Locale.ROOT);
             String d = n.getContentDescription() == null ? "" : n.getContentDescription().toString().trim().toLowerCase(Locale.ROOT);
+            if (android.os.Build.VERSION.SDK_INT >= 26 && n.getHintText() != null) d = d + " " + n.getHintText().toString().trim().toLowerCase(Locale.ROOT);
             for (String a : alvos) {
                 String x = a.toLowerCase(Locale.ROOT);
                 if (exato ? (t.equals(x) || d.equals(x)) : (t.contains(x) || d.contains(x))) return n;
