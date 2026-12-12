@@ -476,23 +476,28 @@ public class Postador extends AccessibilityService {
         depois(faixa(700, 1100), () -> passoEstilo(feitos + 1));
     }
 
+    // 1.29: medido no seu vídeo: "COMPRE PELO LINK" fica a ~72% da tela e a LIXEIRA do Instagram aparece a ~81%.
+    // A figurinha vai com o centro a 77,5% (logo abaixo do texto), mas o "dedo" segura a parte de CIMA dela,
+    // então o dedo solta a ~76% — longe da lixeira.
+    static final float FIG_Y_TELA = 0.775f;
+
     void passoMover(int tentativa) {
         status(atualId + " · passo 7: posicionando a figurinha");
         AccessibilityNodeInfo f = figNo();
         if (f == null) { parar("Passo 7 (" + atualId + "): não achei a figurinha para posicionar. Fila parada."); return; }
         Rect b = new Rect();
         f.getBoundsInScreen(b);
-        Rect a = areaArte();
-        float x1 = a.exactCenterX() + (rnd.nextFloat() - 0.5f) * 6;
-        float y1 = a.top + a.height() * FIG_ALVO_NA_ARTE + (rnd.nextFloat() - 0.5f) * 6;
+        DisplayMetrics dm = tela();
+        float x1 = dm.widthPixels * 0.5f + (rnd.nextFloat() - 0.5f) * 6;
+        float y1 = dm.heightPixels * FIG_Y_TELA + (rnd.nextFloat() - 0.5f) * 4;
         float dx = x1 - b.exactCenterX(), dy = y1 - b.exactCenterY();
-        if (Math.abs(dy) < a.height() * 0.01f && Math.abs(dx) < a.width() * 0.015f) {
-            depois(faixa(500, 900), this::passoPublicar);   // no lugar: publica
+        if ((Math.abs(dy) < dm.heightPixels * 0.008f && Math.abs(dx) < dm.widthPixels * 0.015f) || tentativa >= 2) {
+            depois(faixa(500, 900), this::passoPublicar);
             return;
         }
-        if (tentativa >= 2) { depois(faixa(500, 900), this::passoPublicar); return; }
-        arrastarDevagar(b.exactCenterX(), b.exactCenterY(), x1, y1);
-        depois(faixa(1600, 2200), () -> passoMover(tentativa + 1));   // confere e corrige
+        float pega = Math.min(b.height() * 0.35f, dm.heightPixels * 0.015f);   // segura acima do centro
+        arrastarDevagar(b.exactCenterX(), b.exactCenterY() - pega, x1, y1 - pega);
+        depois(faixa(1400, 1900), () -> passoMover(tentativa + 1));   // confere e corrige
     }
 
     /** segura 0,3 s (pega a figurinha), arrasta em ~0,9 s e solta parado — sem "arremessar" */

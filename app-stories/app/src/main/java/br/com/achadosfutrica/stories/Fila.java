@@ -73,8 +73,8 @@ public class Fila extends Activity {
         botaoEm(linha, "Marcar todas", v -> marcar(-1));
         botaoEm(linha, "Desmarcar", v -> { for (CheckBox c : marcas) c.setChecked(false); contar(); });
         l.addView(linha);
-        etDesde = campo(l, "Marcar a partir do Nº:", "");
-        botao(l, "Marcar do Nº em diante", v -> marcar(num(etDesde, 1, 1, 9999)));
+        etDesde = campo(l, "Mostrar a partir do Nº:", "");
+        botao(l, "Mostrar do Nº em diante", v -> mostrarDesde(num(etDesde, 1, 1, 9999)));
         tvLista = texto(l, "Carregando…");
         caixaLista = new LinearLayout(this);
         caixaLista.setOrientation(LinearLayout.VERTICAL);
@@ -109,18 +109,18 @@ public class Fila extends Activity {
         if (lista.isEmpty() || lista.size() != marcas.size()) return;
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < marcas.size(); i++) if (marcas.get(i).isChecked()) sb.append(lista.get(i)[0]).append(',');
-        Postador.prefs(this).edit().putString("ui2_dia", hojeIso()).putString("ui2_marcas", sb.toString())
-                .putString("ui2_desde", etDesde == null ? "" : etDesde.getText().toString()).putBoolean("ui2_salvo", true).apply();
+        Postador.prefs(this).edit().putString("ui3_dia", hojeIso()).putString("ui3_marcas", sb.toString())
+                .putString("ui3_desde", etDesde == null ? "" : etDesde.getText().toString()).putBoolean("ui3_salvo", true).apply();
     }
 
     /** depois de buscar: devolve as marcas e o filtro salvos hoje (novos templates que chegaram depois do Nº entram marcados) */
     void restaurarMarcas() {
         android.content.SharedPreferences sp = Postador.prefs(this);
-        if (!sp.getBoolean("ui2_salvo", false) || !hojeIso().equals(sp.getString("ui2_dia", ""))) return;
-        String desdeTxt = sp.getString("ui2_desde", "");
+        if (!sp.getBoolean("ui3_salvo", false) || !hojeIso().equals(sp.getString("ui3_dia", ""))) return;
+        String desdeTxt = sp.getString("ui3_desde", "");
         if (etDesde != null && etDesde.getText().toString().isEmpty()) etDesde.setText(desdeTxt);
         int desde = numero(desdeTxt);
-        String sel = "," + sp.getString("ui2_marcas", "");
+        String sel = "," + sp.getString("ui3_marcas", "");
         int maxSalvo = 0;
         for (String[] it : lista) if (sel.contains("," + it[0] + ",")) maxSalvo = Math.max(maxSalvo, numero(it[2]));
         Set<String> ja = Postador.postados(this), lk = Postador.linksHoje(this);
@@ -129,7 +129,7 @@ public class Fila extends Activity {
             int n = numero(it[2]);
             boolean antes = desde > 0 && n < desde;
             boolean feito = (ja.contains(it[0]) || lk.contains(Postador.chaveLink(it[1]))) || "1".equals(it[5]);
-            boolean novo = desde > 0 && n > maxSalvo && maxSalvo > 0;   // só no modo "do Nº em diante": os que chegaram depois entram
+            boolean novo = false;   // 1.29: nunca marca sozinho
             marcas.get(i).setChecked(!antes && !feito && (sel.contains("," + it[0] + ",") || novo));
             marcas.get(i).setVisibility(antes ? android.view.View.GONE : android.view.View.VISIBLE);
         }
@@ -224,6 +224,17 @@ public class Fila extends Activity {
         String t = b.getText().toString().replace("▶ VAI POSTAR · ", "");
         b.setText(on ? "▶ VAI POSTAR · " + t : t);
         b.setTextColor(on ? 0xFF39D98A : 0xFF9A9AB0);
+    }
+
+    /** 1.29: só ESCONDE os anteriores ao Nº; não marca nada (você marca o que quiser) */
+    void mostrarDesde(int desde) {
+        for (int i = 0; i < marcas.size(); i++) {
+            boolean antes = numero(lista.get(i)[2]) < desde;
+            if (antes) marcas.get(i).setChecked(false);
+            marcas.get(i).setVisibility(antes ? android.view.View.GONE : android.view.View.VISIBLE);
+        }
+        contar();
+        salvarMarcas();
     }
 
     void contar() {
