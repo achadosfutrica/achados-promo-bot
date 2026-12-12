@@ -292,7 +292,7 @@ public class Postador extends AccessibilityService {
     void enviarDiagnostico(String motivo) {
         final StringBuilder sb = new StringBuilder();
         try {
-            sb.append("v1.23 ").append(new SimpleDateFormat("dd/MM HH:mm:ss", Locale.US).format(new Date())).append(" | ").append(motivo).append("\n");
+            sb.append("v1.25 ").append(new SimpleDateFormat("dd/MM HH:mm:ss", Locale.US).format(new Date())).append(" | ").append(motivo).append("\n");
             for (android.view.accessibility.AccessibilityWindowInfo w : getWindows()) {
                 AccessibilityNodeInfo r = w.getRoot();
                 sb.append("== janela tipo=").append(w.getType()).append(" ativa=").append(w.isActive()).append(" pkg=")
@@ -409,51 +409,90 @@ public class Postador extends AccessibilityService {
                 () -> parar("Passo 6 (" + atualId + "): o Instagram não aceitou o link (\"Não foi possível concluir\"?). Fila parada."));
     }
 
-    // 1.24: padrão igual ao manual (vídeo do Oscar): figurinha branca, ícone colorido, texto preto,
-    // logo abaixo do card branco, em cima de "COMPRE PELO LINK" (centro em ~86,5% da tela do editor).
-    static final float FIG_Y_INICIAL = 0.726f, FIG_Y_ALVO = 0.865f;
+    // 1.25 (medido no diagnóstico real do seu celular): depois do ✓ a figurinha aparece no MEIO da tela (~45%)
+    // e o Instagram a descreve como "Figurinhas. Toque e mantenha pressionado para reposicionar...".
+    // A área da arte (camera_photo_texture_view) vai de y=104 a y=2024; no padrão manual (Kit NIVEA) o centro
+    // da figurinha fica a 84,4% da altura da arte, centralizada na horizontal.
+    static final float FIG_ALVO_NA_ARTE = 0.844f;
     boolean diagFig = false;
 
-    float[] figCentro() {
+    /** acha a figurinha de link já colocada; null = não achou (aí NÃO toca às cegas) */
+    AccessibilityNodeInfo figNo() {
+        AccessibilityNodeInfo r = raiz();
+        if (r == null) return null;
         DisplayMetrics dm = tela();
-        float[] c = {0.5f * dm.widthPixels, FIG_Y_INICIAL * dm.heightPixels};
-        AccessibilityNodeInfo f = achar(raiz(), new String[]{TEXTO_FIGURINHA}, false);
-        if (f != null) {
-            Rect r = new Rect();
-            f.getBoundsInScreen(r);
-            if (r.width() > 0 && r.height() > 0 && r.height() < dm.heightPixels / 4) { c[0] = r.exactCenterX(); c[1] = r.exactCenterY(); }
-        } else if (!diagFig) { diagFig = true; try { enviarDiagnostico("info " + atualId + ": figurinha sem nó (usei posição medida)"); } catch (Exception ignored) { } }
-        return c;
+        java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>();
+        q.add(r);
+        int k = 0;
+        while (!q.isEmpty() && k++ < 3000) {
+            AccessibilityNodeInfo n = q.poll();
+            if (n == null) continue;
+            try {
+                String d = n.getContentDescription() == null ? "" : n.getContentDescription().toString().toLowerCase(Locale.ROOT);
+                String t = n.getText() == null ? "" : n.getText().toString().toUpperCase(Locale.ROOT);
+                if (n.isVisibleToUser() && !n.isEditable() && (d.contains("reposicionar") || d.contains("reposition") || t.contains(TEXTO_FIGURINHA))) {
+                    Rect b = new Rect();
+                    n.getBoundsInScreen(b);
+                    if (b.width() > 0 && b.height() > 0 && b.height() < dm.heightPixels / 4) return n;
+                }
+                for (int i = 0; i < n.getChildCount(); i++) q.add(n.getChild(i));
+            } catch (Exception ignored) { }
+        }
+        return null;
     }
 
-    /** toque 1: texto preto · toque 2: ícone colorido (o estilo que você usa) */
+    /** área da arte no editor (para posicionar igual em qualquer tela) */
+    Rect areaArte() {
+        DisplayMetrics dm = tela();
+        Rect a = new Rect(0, Math.round(dm.heightPixels * 0.0445f), dm.widthPixels, Math.round(dm.heightPixels * 0.865f));
+        AccessibilityNodeInfo r = raiz();
+        if (r == null) return a;
+        try {
+            List<AccessibilityNodeInfo> l = r.findAccessibilityNodeInfosByViewId("com.instagram.android:id/camera_photo_texture_view");
+            if (l != null) for (AccessibilityNodeInfo n : l) {
+                Rect b = new Rect();
+                n.getBoundsInScreen(b);
+                if (b.width() > dm.widthPixels / 2 && b.height() > dm.heightPixels / 2) return b;
+            }
+        } catch (Exception ignored) { }
+        return a;
+    }
+
     void passoArrastar() { passoEstilo(0); }
 
+    /** toque 1: texto preto · toque 2: ícone colorido (o seu padrão). Só toca se achou a figurinha. */
     void passoEstilo(int feitos) {
-        if (feitos >= 2) { depois(faixa(700, 1100), this::passoMover); return; }
+        if (feitos >= 2) { depois(faixa(700, 1100), () -> passoMover(0)); return; }
+        AccessibilityNodeInfo f = figNo();
+        if (f == null) {
+            if (!diagFig) { diagFig = true; try { enviarDiagnostico("info " + atualId + ": figurinha não achada para a cor"); } catch (Exception ignored) { } }
+            parar("Passo 7 (" + atualId + "): não achei a figurinha de link para ajustar a cor. Fila parada (nada foi tocado às cegas).");
+            return;
+        }
         status(atualId + " · passo 7: cor da figurinha (" + (feitos + 1) + "/2)");
-        float[] c = figCentro();
-        tocar(c[0] + (rnd.nextFloat() - 0.5f) * 20, c[1] + (rnd.nextFloat() - 0.5f) * 10);
+        Rect b = new Rect();
+        f.getBoundsInScreen(b);
+        tocar(b.exactCenterX() + (rnd.nextFloat() - 0.5f) * b.width() * 0.2f, b.exactCenterY() + (rnd.nextFloat() - 0.5f) * b.height() * 0.2f);
         depois(faixa(700, 1100), () -> passoEstilo(feitos + 1));
     }
 
-    void passoMover() { passoMover(0); }
-
     void passoMover(int tentativa) {
         status(atualId + " · passo 7: posicionando a figurinha");
-        DisplayMetrics dm = tela();
-        float[] c = figCentro();
-        float x1 = dm.widthPixels * 0.5f + (rnd.nextFloat() - 0.5f) * dm.widthPixels * 0.01f;
-        float y1 = dm.heightPixels * FIG_Y_ALVO + (rnd.nextFloat() - 0.5f) * dm.heightPixels * 0.006f;
-        if (Math.abs(c[1] - y1) < dm.heightPixels * 0.012f && Math.abs(c[0] - x1) < dm.widthPixels * 0.03f) {
-            depois(faixa(800, 1300), this::passoPublicar);   // já está no lugar
+        AccessibilityNodeInfo f = figNo();
+        if (f == null) { parar("Passo 7 (" + atualId + "): não achei a figurinha para posicionar. Fila parada."); return; }
+        Rect b = new Rect();
+        f.getBoundsInScreen(b);
+        Rect a = areaArte();
+        float x1 = a.exactCenterX() + (rnd.nextFloat() - 0.5f) * 6;
+        float y1 = a.top + a.height() * FIG_ALVO_NA_ARTE + (rnd.nextFloat() - 0.5f) * 6;
+        float dx = x1 - b.exactCenterX(), dy = y1 - b.exactCenterY();
+        if (Math.abs(dy) < a.height() * 0.01f && Math.abs(dx) < a.width() * 0.015f) {
+            depois(faixa(800, 1300), this::passoPublicar);   // no lugar: publica
             return;
         }
-        arrastarDevagar(c[0], c[1], x1, y1);
-        depois(faixa(1500, 2200), () -> {
-            if (tentativa == 0) passoMover(1);   // confere e corrige 1 vez
-            else passoPublicar();
-        });
+        if (tentativa >= 2) { depois(faixa(800, 1300), this::passoPublicar); return; }
+        arrastarDevagar(b.exactCenterX(), b.exactCenterY(), x1, y1);
+        depois(faixa(1600, 2200), () -> passoMover(tentativa + 1));   // confere e corrige
     }
 
     /** segura 0,3 s (pega a figurinha), arrasta em ~0,9 s e solta parado — sem "arremessar" */
