@@ -175,8 +175,10 @@ public class Fila extends Activity {
         Set<String> ja = Postador.postados(this);
         for (int i = 0; i < marcas.size(); i++) {
             String[] it = lista.get(i);
-            boolean ok = !ja.contains(it[0]) && !"1".equals(it[5]) && (desde < 0 || numero(it[2]) >= desde);
+            boolean antes = desde > 0 && numero(it[2]) < desde;   // 1.19: do Nº em diante, esconde os anteriores
+            boolean ok = !ja.contains(it[0]) && !"1".equals(it[5]) && !antes;
             marcas.get(i).setChecked(ok);
+            marcas.get(i).setVisibility(antes ? android.view.View.GONE : android.view.View.VISIBLE);
         }
         contar();
     }
