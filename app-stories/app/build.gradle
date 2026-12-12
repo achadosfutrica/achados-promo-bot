@@ -6,8 +6,8 @@ android {
         applicationId 'br.com.achadosfutrica.stories'
         minSdk 24
         targetSdk 34
-        versionCode 27
-        versionName '1.26'
+        versionCode 28
+        versionName '1.27'
     }
     signingConfigs { debug { storeFile file('debug.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

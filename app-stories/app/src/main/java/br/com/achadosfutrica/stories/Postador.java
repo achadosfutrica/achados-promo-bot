@@ -184,7 +184,7 @@ public class Postador extends AccessibilityService {
         }
         // 0) o editor do Stories abriu COM A ARTE? (botão "Seus stories" ou campo de legenda)
         esperar(new String[]{"Seus stories", "Seu story", "Your story", "Adicione uma legenda", "Add a caption", "Amigos próximos", "Close friends"}, 30000,
-                n -> depois(faixa(1500, 2500), this::passoFigurinha),
+                n -> depois(faixa(1000, 1600), this::passoFigurinha),
                 () -> parar("Passo 0 (" + atualId + "): o editor do Stories não abriu com a arte (câmera?). Fila parada.\nNa tela: " + textosVistos()));
     }
 
@@ -213,7 +213,7 @@ public class Postador extends AccessibilityService {
         if (b != null) clicar(b);
         else tocarPct(0.91f, 0.15f);   // reserva (editor confirmado no passo 0)
         esperarLink(3500,
-                n -> { clicar(n); depois(faixa(1500, 2500), this::passoUrl); },
+                n -> { clicar(n); depois(faixa(1000, 1600), this::passoUrl); },
                 this::passoLinkBuscar);
     }
 
@@ -227,17 +227,17 @@ public class Postador extends AccessibilityService {
             if (p != null) { clicar(p); }
         }
         final AccessibilityNodeInfo b0 = busca;
-        depois(faixa(800, 1300), () -> {
+        depois(faixa(500, 900), () -> {
             AccessibilityNodeInfo campo = b0;
             if (campo == null) for (AccessibilityNodeInfo n : editaveis(raiz())) { campo = n; break; }
             if (campo == null) { AccessibilityNodeInfo r0 = raiz(); if (r0 != null) { AccessibilityNodeInfo f = r0.findFocus(AccessibilityNodeInfo.FOCUS_INPUT); if (f != null && f.isEditable()) campo = f; } }
             if (campo != null) escrever(campo, "link");
             esperarLink(4000,
-                    n -> { clicar(n); depois(faixa(1500, 2500), this::passoUrl); },
+                    n -> { clicar(n); depois(faixa(1000, 1600), this::passoUrl); },
                     () -> {
                         rolarBandeja();
                         esperarLink(3000,
-                                n -> { clicar(n); depois(faixa(1500, 2500), this::passoUrl); },
+                                n -> { clicar(n); depois(faixa(1000, 1600), this::passoUrl); },
                                 () -> parar("Passo 2 (" + atualId + "): não achei a figurinha \"Link\" (tela dividida? use o Instagram em tela cheia). Fila parada.\nNa tela: " + textosVistos()));
                     });
         });
@@ -357,14 +357,14 @@ public class Postador extends AccessibilityService {
                         if (hh.contains("exemplo") || hh.contains("http") || hh.contains("url")) { campoUrl = e; break; }
                     }
                     if (!escrever(campoUrl, atualLink)) { parar("Passo 3 (" + atualId + "): não consegui colar o link. Fila parada."); return; }
-                    depois(faixa(3500, 6000), this::passoPersonalizar);   // o Instagram valida o link nesse tempo
+                    depois(faixa(3000, 4500), this::passoPersonalizar);   // o Instagram valida o link nesse tempo
                 },
                 () -> {
                     // a bandeja ainda aberta? toca de novo em "Link" (uma vez só)
                     AccessibilityNodeInfo l = tentarDeNovo ? acharLink(raiz()) : null;
                     if (l != null && achar(raiz(), new String[]{"Pesquisar", "Search"}, false) != null) {
                         tocarCentro(l);
-                        depois(faixa(1500, 2500), () -> passoUrl(false));
+                        depois(faixa(1000, 1600), () -> passoUrl(false));
                     } else parar("Passo 3 (" + atualId + "): a tela \"Adicionar link\" não abriu. Fila parada.\nNa tela: " + textosVistos());
                 });
     }
@@ -379,7 +379,7 @@ public class Postador extends AccessibilityService {
         status(atualId + " · passo 4: texto da figurinha");
         AccessibilityNodeInfo p = achar(raiz(), new String[]{"Personalizar o texto da figurinha", "Customize sticker text"}, false);
         if (p != null) clicar(p);
-        depois(faixa(800, 1500), () -> {
+        depois(faixa(500, 900), () -> {
             List<AccessibilityNodeInfo> ed = editaveis(raiz());
             AccessibilityNodeInfo campo = null;
             for (AccessibilityNodeInfo n : ed) {
@@ -388,7 +388,7 @@ public class Postador extends AccessibilityService {
             }
             if (campo == null) { parar("Passo 5 (" + atualId + "): não achei \"Texto da figurinha\". Fila parada."); return; }
             if (!escrever(campo, TEXTO_FIGURINHA)) { parar("Passo 5 (" + atualId + "): não consegui escrever o texto. Fila parada."); return; }
-            depois(faixa(1000, 2000), this::passoConfirmar);
+            depois(faixa(700, 1200), this::passoConfirmar);
         });
     }
 
@@ -405,7 +405,7 @@ public class Postador extends AccessibilityService {
         if (ok != null) clicar(ok);
         else tocarPct(0.93f, 0.17f);
         esperarSumir(new String[]{"Adicionar link", "Add link"}, 6000,
-                () -> depois(faixa(1000, 2000), this::passoArrastar),
+                () -> depois(faixa(700, 1200), this::passoArrastar),
                 () -> parar("Passo 6 (" + atualId + "): o Instagram não aceitou o link (\"Não foi possível concluir\"?). Fila parada."));
     }
 
@@ -413,7 +413,7 @@ public class Postador extends AccessibilityService {
     // e o Instagram a descreve como "Figurinhas. Toque e mantenha pressionado para reposicionar...".
     // A área da arte (camera_photo_texture_view) vai de y=104 a y=2024; no padrão manual (Kit NIVEA) o centro
     // da figurinha fica a 84,4% da altura da arte, centralizada na horizontal.
-    static final float FIG_ALVO_NA_ARTE = 0.885f;   // 1.26: logo ABAIXO de "COMPRE PELO LINK"
+    static final float FIG_ALVO_NA_ARTE = 0.893f;   // 1.27 (um pouco mais baixo): logo ABAIXO de "COMPRE PELO LINK"
     boolean diagFig = false;
 
     /** acha a figurinha de link já colocada; null = não achou (aí NÃO toca às cegas) */
@@ -487,10 +487,10 @@ public class Postador extends AccessibilityService {
         float y1 = a.top + a.height() * FIG_ALVO_NA_ARTE + (rnd.nextFloat() - 0.5f) * 6;
         float dx = x1 - b.exactCenterX(), dy = y1 - b.exactCenterY();
         if (Math.abs(dy) < a.height() * 0.01f && Math.abs(dx) < a.width() * 0.015f) {
-            depois(faixa(800, 1300), this::passoPublicar);   // no lugar: publica
+            depois(faixa(500, 900), this::passoPublicar);   // no lugar: publica
             return;
         }
-        if (tentativa >= 2) { depois(faixa(800, 1300), this::passoPublicar); return; }
+        if (tentativa >= 2) { depois(faixa(500, 900), this::passoPublicar); return; }
         arrastarDevagar(b.exactCenterX(), b.exactCenterY(), x1, y1);
         depois(faixa(1600, 2200), () -> passoMover(tentativa + 1));   // confere e corrige
     }
@@ -535,7 +535,7 @@ public class Postador extends AccessibilityService {
                     marcarLink(this, atualLink);
                     feitosNaRodada++;
                     idx++;
-                    long envio = faixa(12000, 20000);
+                    long envio = faixa(8000, 12000);
                     status(atualId + " postado ✅ (" + feitosHoje(this) + " hoje). Aguardando o envio " + (envio / 1000) + " s…");
                     depois(envio, this::proximo);
                 },
