@@ -172,6 +172,17 @@ public class Postador extends AccessibilityService {
         }
         atualId = it[0];
         atualLink = it[1];
+        // 1.34: confere/troca a conta do Instagram para @achadosfutrica antes de abrir o Stories
+        if (precisaConferirConta()) {
+            final long g = geracao;
+            status("Conferindo a conta do Instagram (" + CONTA + ")…");
+            garantirConta(() -> { if (rodando && g == geracao) abrirAtualJa(); });
+            return;
+        }
+        abrirAtualJa();
+    }
+
+    void abrirAtualJa() {
         status("Abrindo " + atualId + " (" + (idx + 1) + "/" + itens.size() + ")…");
         try {
             Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("achadosstory://" + atualId + "?fila=1"));
@@ -800,6 +811,106 @@ public class Postador extends AccessibilityService {
     }
 
     static String semEsquema(String s) { return s.trim().replaceFirst("^https?://", "").replaceAll("/+$", ""); }
+
+    // ---------- 1.34: conta do Instagram sempre @achadosfutrica ----------
+    static final String CONTA = "achadosfutrica";
+    static volatile long contaOkEm = 0;          // última vez que a conta foi conferida/trocada
+    volatile boolean trocandoConta = false;
+    final Handler hConta = new Handler(Looper.getMainLooper());   // separado: parar() da fila não mata a troca
+
+    /** confere de novo se passou mais de 90 s da última conferência (na fila, os stories seguidos não repetem a troca) */
+    boolean precisaConferirConta() { return System.currentTimeMillis() - contaOkEm > 90000; }
+
+    void abrirLink(Uri u) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, u);
+            i.setPackage(getPackageName());
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception ignored) { }
+    }
+
+    /** abre o Instagram, segura o botão do perfil (lista de contas) e toca em achadosfutrica. Depois chama "depois".
+     *  Se algo não aparecer a tempo, segue assim mesmo (nunca trava a postagem) e manda o diagnóstico. */
+    void garantirConta(Runnable depois) {
+        if (trocandoConta) return;   // toque repetido enquanto já está trocando
+        trocandoConta = true;
+        final long fim = System.currentTimeMillis() + 15000;
+        final boolean[] feito = {false};
+        final Runnable acabar = () -> {
+            if (feito[0]) return;
+            feito[0] = true;
+            trocandoConta = false;
+            hConta.removeCallbacksAndMessages(null);
+            depois.run();
+        };
+        try {
+            Intent i = getPackageManager().getLaunchIntentForPackage(IG);
+            if (i == null) { acabar.run(); return; }
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) { acabar.run(); return; }
+        final String[] ADD = {"Adicionar conta", "Add Instagram account", "Add account"};
+        hConta.postDelayed(new Runnable() {
+            int fase = 0;
+            long t0 = 0;
+            @Override public void run() {
+                if (feito[0]) return;
+                long ag = System.currentTimeMillis();
+                AccessibilityNodeInfo r = raiz();
+                boolean ig = r != null && IG.contentEquals(r.getPackageName() == null ? "" : r.getPackageName());
+                if (ag > fim) { enviarDiagnostico("conta: tempo esgotado na fase " + fase); acabar.run(); return; }
+                if (fase == 0) {                       // 1) aba do perfil (canto de baixo) -> segurar
+                    AccessibilityNodeInfo p = ig ? abaPerfil(r) : null;
+                    if (p != null) { segurar(p); fase = 1; t0 = ag; hConta.postDelayed(this, 900); return; }
+                } else if (fase == 1) {                // 2) lista de contas aberta -> tocar em achadosfutrica
+                    AccessibilityNodeInfo add = ig ? achar(r, ADD, false) : null;
+                    AccessibilityNodeInfo c = ig ? achar(r, new String[]{CONTA}, true) : null;
+                    if (add != null && c != null) { clicar(c); fase = 2; hConta.postDelayed(this, 1800); return; }
+                    if (ag - t0 > 4000) { enviarDiagnostico("conta: a lista de contas nao abriu"); acabar.run(); return; }
+                } else {                               // 3) se a lista ainda está aberta (já era essa conta), fecha
+                    AccessibilityNodeInfo add = ig ? achar(r, ADD, false) : null;
+                    if (add != null) performGlobalAction(GLOBAL_ACTION_BACK);
+                    contaOkEm = System.currentTimeMillis();
+                    hConta.postDelayed(acabar, add != null ? 700 : 200);
+                    return;
+                }
+                hConta.postDelayed(this, 300);
+            }
+        }, 1200);
+    }
+
+    /** botão do perfil na barra de baixo do Instagram ("Perfil"/"Profile") */
+    AccessibilityNodeInfo abaPerfil(AccessibilityNodeInfo r) {
+        int alt = tela().heightPixels;
+        java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>();
+        q.add(r);
+        int k = 0;
+        while (!q.isEmpty() && k++ < 2000) {
+            AccessibilityNodeInfo n = q.poll();
+            if (n == null) continue;
+            try {
+                String d = n.getContentDescription() == null ? "" : n.getContentDescription().toString().trim().toLowerCase(Locale.ROOT);
+                if ((d.equals("perfil") || d.equals("profile")) && n.isVisibleToUser()) {
+                    Rect b = new Rect();
+                    n.getBoundsInScreen(b);
+                    if (b.centerY() > alt * 0.8f) return n;
+                }
+                for (int i = 0; i < n.getChildCount(); i++) q.add(n.getChild(i));
+            } catch (Exception ignored) { }
+        }
+        return null;
+    }
+
+    /** toque longo no centro do elemento */
+    void segurar(AccessibilityNodeInfo n) {
+        Rect b = new Rect();
+        n.getBoundsInScreen(b);
+        Path p = new Path();
+        p.moveTo(b.exactCenterX(), b.exactCenterY());
+        dispatchGesture(new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(p, 0, 900)).build(), null, null);
+    }
 
     // ---------- ações ----------
     boolean escrever(AccessibilityNodeInfo campo, String texto) {

@@ -160,12 +160,21 @@ public class Main extends Activity {
             // 08/12: já está baixando esta mesma arte (toque repetido enquanto espera) — só reforça o aviso, não baixa de novo
             return;
         }
+        Uri dado = it != null ? it.getData() : null;
+        // 1.34: antes de postar, garante que o Instagram está na conta @achadosfutrica (troca se estiver na oscar_carvalho).
+        // O serviço abre o Instagram, troca a conta e reabre este mesmo link com conta=1.
+        boolean contaOk = dado != null && ("1".equals(dado.getQueryParameter("conta")) || "1".equals(dado.getQueryParameter("fila")));
+        if (!contaOk && dado != null && Postador.eu != null && Postador.eu.precisaConferirConta()) {
+            final Uri volta = dado.buildUpon().appendQueryParameter("conta", "1").build();
+            Postador.eu.garantirConta(() -> Postador.eu.abrirLink(volta));
+            finish();
+            return;
+        }
         foi = false;
         tentativa = 0;
         // 1.6: fecha já o Instagram que ficou em segundo plano (Stories antigo na memória), bem antes de abrir
         // 1.12: fecha só 1 vez por post. A entrega repetida do mesmo toque NÃO fecha o Instagram que a 1ª abriu.
         boolean fechar = true;
-        Uri dado = it != null ? it.getData() : null;
         if (dado != null && "1".equals(dado.getQueryParameter("fila"))) fechar = false;   // 1.14: fila não fecha o Instagram
         else {
             Postador.marcarManual(this, id);   // 1.15: postagem manual pelo botão conta como já postada na lista do dia
@@ -181,6 +190,8 @@ public class Main extends Activity {
                 }).start();
             }
         }
+        // 1.34: o Instagram acabou de ser aberto pelo serviço só para trocar a conta: não fecha (a troca fica salva)
+        if (dado != null && "1".equals(dado.getQueryParameter("conta"))) fechar = false;
         try {
             android.content.SharedPreferences sp = getSharedPreferences("envio", MODE_PRIVATE);
             synchronized (Main.class) {
