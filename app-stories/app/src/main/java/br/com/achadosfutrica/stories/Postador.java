@@ -413,7 +413,7 @@ public class Postador extends AccessibilityService {
     // e o Instagram a descreve como "Figurinhas. Toque e mantenha pressionado para reposicionar...".
     // A área da arte (camera_photo_texture_view) vai de y=104 a y=2024; no padrão manual (Kit NIVEA) o centro
     // da figurinha fica a 84,4% da altura da arte, centralizada na horizontal.
-    static final float FIG_ALVO_NA_ARTE = 0.844f;
+    static final float FIG_ALVO_NA_ARTE = 0.885f;   // 1.26: logo ABAIXO de "COMPRE PELO LINK"
     boolean diagFig = false;
 
     /** acha a figurinha de link já colocada; null = não achou (aí NÃO toca às cegas) */
