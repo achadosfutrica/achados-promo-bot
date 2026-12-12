@@ -184,7 +184,7 @@ public class Postador extends AccessibilityService {
         }
         // 0) o editor do Stories abriu COM A ARTE? (botão "Seus stories" ou campo de legenda)
         esperar(new String[]{"Seus stories", "Seu story", "Your story", "Adicione uma legenda", "Add a caption", "Amigos próximos", "Close friends"}, 30000,
-                n -> depois(faixa(1000, 1600), this::passoFigurinha),
+                n -> depois(faixa(550, 850), this::passoFigurinha),
                 () -> parar("Passo 0 (" + atualId + "): o editor do Stories não abriu com a arte (câmera?). Fila parada.\nNa tela: " + textosVistos()));
     }
 
@@ -213,7 +213,7 @@ public class Postador extends AccessibilityService {
         if (b != null) clicar(b);
         else tocarPct(0.91f, 0.15f);   // reserva (editor confirmado no passo 0)
         esperarLink(3500,
-                n -> { clicar(n); depois(faixa(1000, 1600), this::passoUrl); },
+                n -> { clicar(n); depois(faixa(550, 850), this::passoUrl); },
                 this::passoLinkBuscar);
     }
 
@@ -233,11 +233,11 @@ public class Postador extends AccessibilityService {
             if (campo == null) { AccessibilityNodeInfo r0 = raiz(); if (r0 != null) { AccessibilityNodeInfo f = r0.findFocus(AccessibilityNodeInfo.FOCUS_INPUT); if (f != null && f.isEditable()) campo = f; } }
             if (campo != null) escrever(campo, "link");
             esperarLink(4000,
-                    n -> { clicar(n); depois(faixa(1000, 1600), this::passoUrl); },
+                    n -> { clicar(n); depois(faixa(550, 850), this::passoUrl); },
                     () -> {
                         rolarBandeja();
                         esperarLink(3000,
-                                n -> { clicar(n); depois(faixa(1000, 1600), this::passoUrl); },
+                                n -> { clicar(n); depois(faixa(550, 850), this::passoUrl); },
                                 () -> parar("Passo 2 (" + atualId + "): não achei a figurinha \"Link\" (tela dividida? use o Instagram em tela cheia). Fila parada.\nNa tela: " + textosVistos()));
                     });
         });
@@ -357,14 +357,14 @@ public class Postador extends AccessibilityService {
                         if (hh.contains("exemplo") || hh.contains("http") || hh.contains("url")) { campoUrl = e; break; }
                     }
                     if (!escrever(campoUrl, atualLink)) { parar("Passo 3 (" + atualId + "): não consegui colar o link. Fila parada."); return; }
-                    depois(faixa(3000, 4500), this::passoPersonalizar);   // o Instagram valida o link nesse tempo
+                    depois(faixa(3000, 4000), this::passoPersonalizar);   // o Instagram valida o link nesse tempo
                 },
                 () -> {
                     // a bandeja ainda aberta? toca de novo em "Link" (uma vez só)
                     AccessibilityNodeInfo l = tentarDeNovo ? acharLink(raiz()) : null;
                     if (l != null && achar(raiz(), new String[]{"Pesquisar", "Search"}, false) != null) {
                         tocarCentro(l);
-                        depois(faixa(1000, 1600), () -> passoUrl(false));
+                        depois(faixa(550, 850), () -> passoUrl(false));
                     } else parar("Passo 3 (" + atualId + "): a tela \"Adicionar link\" não abriu. Fila parada.\nNa tela: " + textosVistos());
                 });
     }
@@ -388,7 +388,7 @@ public class Postador extends AccessibilityService {
             }
             if (campo == null) { parar("Passo 5 (" + atualId + "): não achei \"Texto da figurinha\". Fila parada."); return; }
             if (!escrever(campo, TEXTO_FIGURINHA)) { parar("Passo 5 (" + atualId + "): não consegui escrever o texto. Fila parada."); return; }
-            depois(faixa(700, 1200), this::passoConfirmar);
+            depois(faixa(500, 800), this::passoConfirmar);
         });
     }
 
@@ -405,7 +405,7 @@ public class Postador extends AccessibilityService {
         if (ok != null) clicar(ok);
         else tocarPct(0.93f, 0.17f);
         esperarSumir(new String[]{"Adicionar link", "Add link"}, 6000,
-                () -> depois(faixa(700, 1200), this::passoArrastar),
+                () -> depois(faixa(500, 800), this::passoArrastar),
                 () -> parar("Passo 6 (" + atualId + "): o Instagram não aceitou o link (\"Não foi possível concluir\"?). Fila parada."));
     }
 
@@ -462,7 +462,7 @@ public class Postador extends AccessibilityService {
 
     /** toque 1: texto preto · toque 2: ícone colorido (o seu padrão). Só toca se achou a figurinha. */
     void passoEstilo(int feitos) {
-        if (feitos >= 2) { depois(faixa(700, 1100), () -> passoMover(0)); return; }
+        if (feitos >= 2) { depois(faixa(550, 850), () -> passoMover(0)); return; }
         AccessibilityNodeInfo f = figNo();
         if (f == null) {
             if (!diagFig) { diagFig = true; try { enviarDiagnostico("info " + atualId + ": figurinha não achada para a cor"); } catch (Exception ignored) { } }
@@ -473,7 +473,7 @@ public class Postador extends AccessibilityService {
         Rect b = new Rect();
         f.getBoundsInScreen(b);
         tocar(b.exactCenterX() + (rnd.nextFloat() - 0.5f) * b.width() * 0.2f, b.exactCenterY() + (rnd.nextFloat() - 0.5f) * b.height() * 0.2f);
-        depois(faixa(700, 1100), () -> passoEstilo(feitos + 1));
+        depois(faixa(550, 850), () -> passoEstilo(feitos + 1));
     }
 
     // 1.29: medido no seu vídeo: "COMPRE PELO LINK" fica a ~72% da tela e a LIXEIRA do Instagram aparece a ~81%.
@@ -497,7 +497,7 @@ public class Postador extends AccessibilityService {
         }
         float pega = Math.min(b.height() * 0.35f, dm.heightPixels * 0.015f);   // segura acima do centro
         arrastarDevagar(b.exactCenterX(), b.exactCenterY() - pega, x1, y1 - pega);
-        depois(faixa(1400, 1900), () -> passoMover(tentativa + 1));   // confere e corrige
+        depois(faixa(1100, 1500), () -> passoMover(tentativa + 1));   // confere e corrige
     }
 
     /** segura 0,3 s (pega a figurinha), arrasta em ~0,9 s e solta parado — sem "arremessar" */
@@ -540,7 +540,7 @@ public class Postador extends AccessibilityService {
                     marcarLink(this, atualLink);
                     feitosNaRodada++;
                     idx++;
-                    long envio = faixa(8000, 12000);
+                    long envio = faixa(5000, 8000);
                     status(atualId + " postado ✅ (" + feitosHoje(this) + " hoje). Aguardando o envio " + (envio / 1000) + " s…");
                     depois(envio, this::proximo);
                 },
