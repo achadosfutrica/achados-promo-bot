@@ -167,7 +167,20 @@ public class Main extends Activity {
         boolean fechar = true;
         Uri dado = it != null ? it.getData() : null;
         if (dado != null && "1".equals(dado.getQueryParameter("fila"))) fechar = false;   // 1.14: fila não fecha o Instagram
-        else Postador.marcarManual(this, id);   // 1.15: postagem manual pelo botão conta como já postada na lista do dia
+        else {
+            Postador.marcarManual(this, id);   // 1.15: postagem manual pelo botão conta como já postada na lista do dia
+            // 1.33: avisa o robô para FIXAR este template no Telegram de quem tocou (o link /s abre o app direto, sem passar pelo servidor)
+            final String uq = dado != null ? dado.getQueryParameter("u") : null;
+            if (uq != null && uq.matches("-?\\d+")) {
+                new Thread(() -> {
+                    try {
+                        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(BASE + "/fx/" + Uri.encode(id) + "?u=" + uq).openConnection();
+                        c.setConnectTimeout(10000); c.setReadTimeout(10000);
+                        c.getResponseCode(); c.disconnect();
+                    } catch (Exception ignored) { }
+                }).start();
+            }
+        }
         try {
             android.content.SharedPreferences sp = getSharedPreferences("envio", MODE_PRIVATE);
             synchronized (Main.class) {
