@@ -37,6 +37,7 @@ public class MlWeb {
     long etapaEm = 0;
     int geracao = 0;
     boolean carregou = false;
+    boolean diagEnviado = false;
 
     MlWeb(Context c) { ctx = c; }
 
@@ -110,7 +111,42 @@ public class MlWeb {
         h.postDelayed(() -> passo(g), 3000);
     }
 
+    /** 1.31: diagnóstico da página do ML (campos, botões e texto) para eu ajustar com dado real */
+    static final String JS_DIAG = "(function(){try{var o={u:location.href,t:document.title};"
+            + "o.inputs=[].slice.call(document.querySelectorAll('input,textarea')).slice(0,30).map(function(e){var r=e.getBoundingClientRect();return [e.type,e.name,e.id,e.placeholder,e.getAttribute('aria-label'),Math.round(r.top),Math.round(r.width)].join('|');});"
+            + "o.botoes=[].slice.call(document.querySelectorAll('button,a,[role=button]')).map(function(e){return (e.innerText||e.getAttribute('aria-label')||'').trim().replace(/\\s+/g,' ').slice(0,50);}).filter(function(x){return x;}).slice(0,60);"
+            + "var cp=document.getElementById('textfield-default');if(cp){o.valor=cp.value;var cx=cp;for(var u=0;u<6&&cx.parentElement;u++)cx=cx.parentElement;o.perto=cx.outerHTML.replace(/<svg[\\s\\S]*?<\\/svg>/g,'').slice(0,3000);}"
+            + "o.antes=(window.__futB||'').slice(0,1500);o.texto=(document.body&&document.body.innerText||'').slice(0,4000);"
+            + "return JSON.stringify(o);}catch(e){return 'erro '+e;}})()";
+
+    void enviarDiag(String cod, boolean ok, String motivo, Runnable depois) {
+        if (w == null) { depois.run(); return; }
+        try {
+            w.evaluateJavascript(JS_DIAG, r -> {
+                final String corpo = "cod=" + cod + " ok=" + ok + " motivo=" + motivo + "\n" + r;
+                new Thread(() -> {
+                    java.net.HttpURLConnection c = null;
+                    try {
+                        c = (java.net.HttpURLConnection) new java.net.URL(Main.BASE + "/diag?n=ml&k=" + MlCupom.K).openConnection();
+                        c.setDoOutput(true); c.setRequestMethod("POST"); c.setConnectTimeout(8000); c.setReadTimeout(10000);
+                        c.getOutputStream().write(corpo.getBytes("UTF-8"));
+                        c.getResponseCode();
+                    } catch (Exception ignored) { } finally { if (c != null) c.disconnect(); }
+                }).start();
+                h.post(depois);
+            });
+        } catch (Exception e) { depois.run(); }
+    }
+
     void terminar(boolean ok, String motivo) {
+        if (atual != null && !diagEnviado) {
+            diagEnviado = true;
+            geracao++;   // para o laço de passos enquanto o diagnóstico sai
+            final boolean ok2 = ok; final String m2 = motivo;
+            enviarDiag(atual, ok, motivo, () -> { terminar(ok2, m2); });
+            return;
+        }
+        diagEnviado = false;
         String cod = atual;
         geracao++;
         if (cod != null) {
@@ -133,6 +169,7 @@ public class MlWeb {
             w.evaluateJavascript(js, r -> {
                 if (g != geracao) return;
                 String s = r == null ? "" : r.replace("\"", "");
+                if (s.equals("ok?")) { terminar(false, "o ML aceitou o código mas não confirmou; confira no app do ML"); return; }
                 if (s.startsWith("ok")) { terminar(true, ""); return; }
                 if (s.startsWith("erro:")) { terminar(false, s.substring(5)); return; }
                 if (s.equals("login")) { terminar(false, "ML pediu login: abra o ícone Entrar no ML"); return; }
@@ -144,33 +181,35 @@ public class MlWeb {
     }
 
     /* Roda dentro da página do ML. Devolve: ok | erro:<texto> | login | clicou | esperando */
+    /* 1.32 — feito com a página REAL (diagnóstico de 12/12): campo id="textfield-default", aria-label "Inserir código do cupom".
+       Só toca em botões DENTRO da caixa do campo (antes tocava em "Ativar" de outros cupons da lista = falso "adicionado").
+       Devolve: ok | erro:<texto> | login | clicou | esperando */
     static final String JS = "(function(){try{"
             + "var cod='__COD__',etapa=__ETAPA__;"
             + "var url=location.href.toLowerCase();"
             + "if(url.indexOf('/login')>=0||url.indexOf('/jms/')>=0||url.indexOf('lgz')>=0)return 'login';"
             + "var txt=(document.body&&document.body.innerText||'').toLowerCase();"
-            + "var oks=['cupom adicionado','cupom ativado','cupom aplicado','adicionamos','você já tem esse cupom','voce ja tem esse cupom','já tem esse cupom','ja tem esse cupom','cupom já adicionado','cupom ja adicionado','pronto! seu cupom'];"
-            + "var ers=['inválido','invalido','não existe','nao existe','expirou','expirado','esgotado','não é válido','nao e valido','não está disponível','nao esta disponivel','não foi possível','nao foi possivel','atingiu o limite','não encontramos','nao encontramos'];"
             + "function n(t,p){return t.split(p).length-1;}var base=window.__futB||'';"
+            + "var oks=['cupom adicionado','adicionado com sucesso','cupom aplicado','cupom salvo','você já tem esse cupom','voce ja tem esse cupom','já tem este cupom','ja tem este cupom','já adicionou','ja adicionou','cupom já foi adicionado','cupom ja foi adicionado'];"
+            + "var ers=['inválido','invalido','não existe','nao existe','expirou','expirado','esgotad','não é válido','nao e valido','não está disponível','nao esta disponivel','não foi possível','nao foi possivel','atingiu o limite','não encontramos','nao encontramos','incorreto','não pode','nao pode'];"
             + "if(etapa==1){for(var i=0;i<oks.length;i++)if(n(txt,oks[i])>n(base,oks[i]))return 'ok';"
-            + "for(var j=0;j<ers.length;j++){if(n(txt,ers[j])>n(base,ers[j])){var k=txt.lastIndexOf(ers[j]);return 'erro:'+txt.substr(Math.max(0,k-40),90).replace(/\\s+/g,' ');}}return 'esperando';}"
-            + "function vis(e){var r=e.getBoundingClientRect();return r.width>0&&r.height>0&&!e.disabled;}"
-            + "function rot(e){return ((e.placeholder||'')+' '+(e.getAttribute('aria-label')||'')+' '+(e.name||'')+' '+(e.id||'')).toLowerCase();}"
-            + "var ins=[].slice.call(document.querySelectorAll('input')).filter(function(e){var t=(e.type||'text').toLowerCase();return (t=='text'||t=='search'||t=='')&&vis(e);});"
-            + "var campo=null;for(var a=0;a<ins.length;a++){var l=rot(ins[a]);if(l.indexOf('busca')>=0||l.indexOf('pesquis')>=0||l.indexOf('search')>=0||l.indexOf('as_word')>=0)continue;"
-            + "if(l.indexOf('cód')>=0||l.indexOf('cod')>=0||l.indexOf('cupom')>=0||l.indexOf('cupón')>=0||l.indexOf('coupon')>=0){campo=ins[a];break;}}"
-            + "if(!campo){var abr=['adicionar cupom','inserir código','inserir codigo','ingresar código','ingresar codigo','tenho um cupom','adicionar código','adicionar codigo'];"
-            + "var cl=[].slice.call(document.querySelectorAll('button,a,[role=button]'));"
-            + "for(var b=0;b<cl.length;b++){var tb=(cl[b].innerText||'').trim().toLowerCase();for(var c=0;c<abr.length;c++)if(tb.indexOf(abr[c])>=0&&vis(cl[b])){cl[b].click();return 'esperando';}}"
+            + "for(var j=0;j<ers.length;j++){if(n(txt,ers[j])>n(base,ers[j])){var k=txt.lastIndexOf(ers[j]);return 'erro:'+txt.substr(Math.max(0,k-50),110).replace(/\\s+/g,' ');}}"
+            + "var cv=document.getElementById('textfield-default');if(cv&&cv.value===''&&window.__futT&&Date.now()-window.__futT>4000)return 'ok?';"
             + "return 'esperando';}"
+            + "function vis(e){var r=e.getBoundingClientRect();return r.width>0&&r.height>0&&!e.disabled&&e.getAttribute('aria-disabled')!='true';}"
+            + "var campo=document.getElementById('textfield-default');"
+            + "if(!campo||!vis(campo)){campo=null;var ins=[].slice.call(document.querySelectorAll('input'));for(var a=0;a<ins.length;a++){var l=((ins[a].placeholder||'')+' '+(ins[a].getAttribute('aria-label')||'')).toLowerCase();if(l.indexOf('código do cupom')>=0||l.indexOf('codigo do cupom')>=0||l.indexOf('inserir código')>=0){if(vis(ins[a])){campo=ins[a];break;}}}}"
+            + "if(!campo){var ab=[].slice.call(document.querySelectorAll('button,a,[role=button]'));for(var b=0;b<ab.length;b++){var tb=(ab[b].innerText||'').trim().toLowerCase();if(tb=='inserir código'||tb=='inserir codigo'){ab[b].click();return 'esperando';}}return 'esperando';}"
             + "var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;"
-            + "campo.focus();set.call(campo,cod);campo.dispatchEvent(new Event('input',{bubbles:true}));campo.dispatchEvent(new Event('change',{bubbles:true}));"
-            + "var bts=['adicionar','aplicar','resgatar','usar cupom','confirmar','agregar','ativar'];"
-            + "var cand=[].slice.call(document.querySelectorAll('button,[role=button],input[type=submit]'));"
-            + "var form=campo.form;"
-            + "for(var d=0;d<bts.length;d++)for(var e2=0;e2<cand.length;e2++){var x=cand[e2];var tx=((x.innerText||x.value||'')+'').trim().toLowerCase();"
-            + "if(tx==bts[d]||tx.indexOf(bts[d])==0){if(!vis(x))continue;window.__futB=txt;x.click();return 'clicou';}}"
-            + "if(form){window.__futB=txt;if(form.requestSubmit)form.requestSubmit();else form.submit();return 'clicou';}"
-            + "return 'esperando';"
+            + "if(campo.value!==cod){campo.focus();set.call(campo,cod);campo.dispatchEvent(new Event('input',{bubbles:true}));campo.dispatchEvent(new Event('change',{bubbles:true}));return 'esperando';}"
+            + "var caixa=campo,bt=null;"
+            + "for(var up=0;up<6&&caixa.parentElement&&!bt;up++){caixa=caixa.parentElement;var cs=[].slice.call(caixa.querySelectorAll('button,[role=button],input[type=submit]'));"
+            + "for(var c=0;c<cs.length;c++){var x=cs[c];var tx=((x.innerText||x.value||x.getAttribute('aria-label')||'')+'').trim().toLowerCase();"
+            + "if(!vis(x)||tx.indexOf('ativar')>=0||tx.indexOf('conferir')>=0||tx.indexOf('filtrar')>=0||tx.indexOf('limpar')>=0)continue;bt=x;break;}}"
+            + "window.__futB=txt;window.__futT=Date.now();"
+            + "if(bt){bt.click();return 'clicou';}"
+            + "var ev={key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true};campo.dispatchEvent(new KeyboardEvent('keydown',ev));campo.dispatchEvent(new KeyboardEvent('keypress',ev));campo.dispatchEvent(new KeyboardEvent('keyup',ev));"
+            + "if(campo.form){if(campo.form.requestSubmit)campo.form.requestSubmit();else campo.form.submit();}"
+            + "return 'clicou';"
             + "}catch(err){return 'esperando';}})()";
 }
