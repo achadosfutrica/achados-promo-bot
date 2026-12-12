@@ -409,20 +409,79 @@ public class Postador extends AccessibilityService {
                 () -> parar("Passo 6 (" + atualId + "): o Instagram não aceitou o link (\"Não foi possível concluir\"?). Fila parada."));
     }
 
-    void passoArrastar() {
-        status(atualId + " · passo 7: posicionando a figurinha");
+    // 1.24: padrão igual ao manual (vídeo do Oscar): figurinha branca, ícone colorido, texto preto,
+    // logo abaixo do card branco, em cima de "COMPRE PELO LINK" (centro em ~86,5% da tela do editor).
+    static final float FIG_Y_INICIAL = 0.726f, FIG_Y_ALVO = 0.865f;
+    boolean diagFig = false;
+
+    float[] figCentro() {
         DisplayMetrics dm = tela();
-        float x0 = 0.5f * dm.widthPixels, y0 = 0.45f * dm.heightPixels;   // onde o Instagram coloca a figurinha (prints reais)
+        float[] c = {0.5f * dm.widthPixels, FIG_Y_INICIAL * dm.heightPixels};
         AccessibilityNodeInfo f = achar(raiz(), new String[]{TEXTO_FIGURINHA}, false);
         if (f != null) {
             Rect r = new Rect();
             f.getBoundsInScreen(r);
-            if (r.width() > 0 && r.height() > 0) { x0 = r.exactCenterX(); y0 = r.exactCenterY(); }
+            if (r.width() > 0 && r.height() > 0 && r.height() < dm.heightPixels / 4) { c[0] = r.exactCenterX(); c[1] = r.exactCenterY(); }
+        } else if (!diagFig) { diagFig = true; try { enviarDiagnostico("info " + atualId + ": figurinha sem nó (usei posição medida)"); } catch (Exception ignored) { } }
+        return c;
+    }
+
+    /** toque 1: texto preto · toque 2: ícone colorido (o estilo que você usa) */
+    void passoArrastar() { passoEstilo(0); }
+
+    void passoEstilo(int feitos) {
+        if (feitos >= 2) { depois(faixa(700, 1100), this::passoMover); return; }
+        status(atualId + " · passo 7: cor da figurinha (" + (feitos + 1) + "/2)");
+        float[] c = figCentro();
+        tocar(c[0] + (rnd.nextFloat() - 0.5f) * 20, c[1] + (rnd.nextFloat() - 0.5f) * 10);
+        depois(faixa(700, 1100), () -> passoEstilo(feitos + 1));
+    }
+
+    void passoMover() { passoMover(0); }
+
+    void passoMover(int tentativa) {
+        status(atualId + " · passo 7: posicionando a figurinha");
+        DisplayMetrics dm = tela();
+        float[] c = figCentro();
+        float x1 = dm.widthPixels * 0.5f + (rnd.nextFloat() - 0.5f) * dm.widthPixels * 0.01f;
+        float y1 = dm.heightPixels * FIG_Y_ALVO + (rnd.nextFloat() - 0.5f) * dm.heightPixels * 0.006f;
+        if (Math.abs(c[1] - y1) < dm.heightPixels * 0.012f && Math.abs(c[0] - x1) < dm.widthPixels * 0.03f) {
+            depois(faixa(800, 1300), this::passoPublicar);   // já está no lugar
+            return;
         }
-        float x1 = dm.widthPixels * (0.5f + (rnd.nextFloat() - 0.5f) * 0.02f);
-        float y1 = dm.heightPixels * (0.88f + (rnd.nextFloat() - 0.5f) * 0.02f);
-        arrastar(x0, y0, x1, y1, 450 + rnd.nextInt(150));
-        depois(faixa(800, 1500), this::passoPublicar);
+        arrastarDevagar(c[0], c[1], x1, y1);
+        depois(faixa(1500, 2200), () -> {
+            if (tentativa == 0) passoMover(1);   // confere e corrige 1 vez
+            else passoPublicar();
+        });
+    }
+
+    /** segura 0,3 s (pega a figurinha), arrasta em ~0,9 s e solta parado — sem "arremessar" */
+    @android.annotation.SuppressLint("NewApi")
+    void arrastarDevagar(float x0, float y0, float x1, float y1) {
+        if (android.os.Build.VERSION.SDK_INT < 26) { arrastar(x0, y0, x1, y1, 1100); return; }
+        Path segura = new Path();
+        segura.moveTo(x0, y0);
+        segura.lineTo(x0 + 1, y0 + 1);
+        GestureDescription.StrokeDescription s1 = new GestureDescription.StrokeDescription(segura, 0, 300, true);
+        Path move = new Path();
+        move.moveTo(x0 + 1, y0 + 1);
+        float mx = (x0 + x1) / 2 + (rnd.nextFloat() - 0.5f) * 30;
+        move.quadTo(mx, (y0 + y1) / 2, x1, y1);
+        final GestureDescription.StrokeDescription s2 = s1.continueStroke(move, 0, 850 + rnd.nextInt(200), true);
+        Path para = new Path();
+        para.moveTo(x1, y1);
+        para.lineTo(x1, y1 + 0.5f);
+        final GestureDescription.StrokeDescription s3 = s2.continueStroke(para, 0, 250, false);
+        dispatchGesture(new GestureDescription.Builder().addStroke(s1).build(), new GestureResultCallback() {
+            @Override public void onCompleted(GestureDescription g) {
+                dispatchGesture(new GestureDescription.Builder().addStroke(s2).build(), new GestureResultCallback() {
+                    @Override public void onCompleted(GestureDescription g2) {
+                        dispatchGesture(new GestureDescription.Builder().addStroke(s3).build(), null, null);
+                    }
+                }, null);
+            }
+        }, null);
     }
 
     void passoPublicar() {
