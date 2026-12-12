@@ -37,6 +37,7 @@ public class MlWeb {
     long etapaEm = 0;
     int geracao = 0;
     boolean carregou = false;
+    boolean diagEnviado = false;
 
     MlWeb(Context c) { ctx = c; }
 
@@ -110,7 +111,41 @@ public class MlWeb {
         h.postDelayed(() -> passo(g), 3000);
     }
 
+    /** 1.31: diagnóstico da página do ML (campos, botões e texto) para eu ajustar com dado real */
+    static final String JS_DIAG = "(function(){try{var o={u:location.href,t:document.title};"
+            + "o.inputs=[].slice.call(document.querySelectorAll('input,textarea')).slice(0,30).map(function(e){var r=e.getBoundingClientRect();return [e.type,e.name,e.id,e.placeholder,e.getAttribute('aria-label'),Math.round(r.top),Math.round(r.width)].join('|');});"
+            + "o.botoes=[].slice.call(document.querySelectorAll('button,a,[role=button]')).map(function(e){return (e.innerText||e.getAttribute('aria-label')||'').trim().replace(/\\s+/g,' ').slice(0,50);}).filter(function(x){return x;}).slice(0,60);"
+            + "o.antes=(window.__futB||'').slice(0,2500);o.texto=(document.body&&document.body.innerText||'').slice(0,4000);"
+            + "return JSON.stringify(o);}catch(e){return 'erro '+e;}})()";
+
+    void enviarDiag(String cod, boolean ok, String motivo, Runnable depois) {
+        if (w == null) { depois.run(); return; }
+        try {
+            w.evaluateJavascript(JS_DIAG, r -> {
+                final String corpo = "cod=" + cod + " ok=" + ok + " motivo=" + motivo + "\n" + r;
+                new Thread(() -> {
+                    java.net.HttpURLConnection c = null;
+                    try {
+                        c = (java.net.HttpURLConnection) new java.net.URL(Main.BASE + "/diag?n=ml&k=" + MlCupom.K).openConnection();
+                        c.setDoOutput(true); c.setRequestMethod("POST"); c.setConnectTimeout(8000); c.setReadTimeout(10000);
+                        c.getOutputStream().write(corpo.getBytes("UTF-8"));
+                        c.getResponseCode();
+                    } catch (Exception ignored) { } finally { if (c != null) c.disconnect(); }
+                }).start();
+                h.post(depois);
+            });
+        } catch (Exception e) { depois.run(); }
+    }
+
     void terminar(boolean ok, String motivo) {
+        if (atual != null && !diagEnviado) {
+            diagEnviado = true;
+            geracao++;   // para o laço de passos enquanto o diagnóstico sai
+            final boolean ok2 = ok; final String m2 = motivo;
+            enviarDiag(atual, ok, motivo, () -> { terminar(ok2, m2); });
+            return;
+        }
+        diagEnviado = false;
         String cod = atual;
         geracao++;
         if (cod != null) {
