@@ -759,14 +759,14 @@ def main():
             drv = Driver(conv_divulgador(), cfg, log)
             perfil = atualizar_perfil(client, cfg, est, log)
             est.d["_grupo_hoje"] = grupo_hoje(client, cfg, log)
-            try:                                  # 27/11: alerta de MENOR PREÇO (seu histórico x canais)
+            cont = rodar(cfg, posts, est, drv, log, notificar, dormir=dormir, avisar_robo=avisar_robo,
+                         divulgador=Divulgador(), resolver=resolver_vivo, perfil=perfil, midia=midia)
+            try:                                  # 27/11: alerta de MENOR PREÇO (13/12: DEPOIS de gerar -> nao manda dica do que o robo acabou de postar)
                 precos_meus.atualizar(client, cfg, log)
                 precos_meus.conferir(posts, cfg, est, log)
                 precos_meus.conferir(extras, cfg, est, log)
             except Exception as e:  # noqa
                 log("aviso: alerta de menor preço: %r" % e)
-            cont = rodar(cfg, posts, est, drv, log, notificar, dormir=dormir, avisar_robo=avisar_robo,
-                         divulgador=Divulgador(), resolver=resolver_vivo, perfil=perfil, midia=midia)
             est.d["ult_ciclo"] = time.time()
             log("resumo: %s" % cont)
             est.salvar()
