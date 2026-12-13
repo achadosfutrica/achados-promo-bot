@@ -431,7 +431,7 @@ public class Postador extends AccessibilityService {
     AccessibilityNodeInfo figNo() {
         AccessibilityNodeInfo r = raiz();
         if (r == null) return null;
-        DisplayMetrics dm = tela();
+        Rect ja = areaIG();
         java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>();
         q.add(r);
         int k = 0;
@@ -444,7 +444,7 @@ public class Postador extends AccessibilityService {
                 if (n.isVisibleToUser() && !n.isEditable() && (d.contains("reposicionar") || d.contains("reposition") || t.contains(TEXTO_FIGURINHA))) {
                     Rect b = new Rect();
                     n.getBoundsInScreen(b);
-                    if (b.width() > 0 && b.height() > 0 && b.height() < dm.heightPixels / 4) return n;
+                    if (b.width() > 0 && b.height() > 0 && b.height() < ja.height() / 4) return n;
                 }
                 for (int i = 0; i < n.getChildCount(); i++) q.add(n.getChild(i));
             } catch (Exception ignored) { }
@@ -454,8 +454,8 @@ public class Postador extends AccessibilityService {
 
     /** área da arte no editor (para posicionar igual em qualquer tela) */
     Rect areaArte() {
-        DisplayMetrics dm = tela();
-        Rect a = new Rect(0, Math.round(dm.heightPixels * 0.0445f), dm.widthPixels, Math.round(dm.heightPixels * 0.865f));
+        Rect ja = areaIG();
+        Rect a = new Rect(ja.left, ja.top + Math.round(ja.height() * 0.0445f), ja.right, ja.top + Math.round(ja.height() * 0.865f));
         AccessibilityNodeInfo r = raiz();
         if (r == null) return a;
         try {
@@ -463,7 +463,7 @@ public class Postador extends AccessibilityService {
             if (l != null) for (AccessibilityNodeInfo n : l) {
                 Rect b = new Rect();
                 n.getBoundsInScreen(b);
-                if (b.width() > dm.widthPixels / 2 && b.height() > dm.heightPixels / 2) return b;
+                if (b.width() > ja.width() / 2 && b.height() > ja.height() / 2) return b;
             }
         } catch (Exception ignored) { }
         return a;
@@ -498,15 +498,15 @@ public class Postador extends AccessibilityService {
         if (f == null) { parar("Passo 7 (" + atualId + "): não achei a figurinha para posicionar. Fila parada."); return; }
         Rect b = new Rect();
         f.getBoundsInScreen(b);
-        DisplayMetrics dm = tela();
-        float x1 = dm.widthPixels * 0.5f + (rnd.nextFloat() - 0.5f) * 6;
-        float y1 = dm.heightPixels * FIG_Y_TELA + (rnd.nextFloat() - 0.5f) * 4;
+        Rect ja = areaIG();   // 1.37: posição relativa à janela do Instagram (tela dividida)
+        float x1 = ja.left + ja.width() * 0.5f + (rnd.nextFloat() - 0.5f) * 6;
+        float y1 = ja.top + ja.height() * FIG_Y_TELA + (rnd.nextFloat() - 0.5f) * 4;
         float dx = x1 - b.exactCenterX(), dy = y1 - b.exactCenterY();
-        if ((Math.abs(dy) < dm.heightPixels * 0.008f && Math.abs(dx) < dm.widthPixels * 0.015f) || tentativa >= 2) {
+        if ((Math.abs(dy) < ja.height() * 0.008f && Math.abs(dx) < ja.width() * 0.015f) || tentativa >= 2) {
             depois(faixa(500, 900), this::passoPublicar);
             return;
         }
-        float pega = Math.min(b.height() * 0.35f, dm.heightPixels * 0.015f);   // segura acima do centro
+        float pega = Math.min(b.height() * 0.35f, ja.height() * 0.015f);   // segura acima do centro
         arrastarDevagar(b.exactCenterX(), b.exactCenterY() - pega, x1, y1 - pega);
         depois(faixa(1100, 1500), () -> passoMover(tentativa + 1));   // confere e corrige
     }
@@ -539,9 +539,13 @@ public class Postador extends AccessibilityService {
         }, null);
     }
 
-    void passoPublicar() {
+    void passoPublicar() { passoPublicar(0); }
+
+    void passoPublicar(int tent) {
         status(atualId + " · passo 8: publicando");
         AccessibilityNodeInfo s = achar(raiz(), new String[]{"Seus stories", "Seu story", "Your story"}, false);
+        // 1.37: enquanto a figurinha termina de descer o Instagram esconde a barra de baixo -> espera até ~8 s
+        if (s == null && tent < 20) { depois(400, () -> passoPublicar(tent + 1)); return; }
         if (s == null) { parar("Passo 8 (" + atualId + "): não achei \"Seus stories\". Fila parada."); return; }
         clicar(s);
         // editor fecha → conta como postado → espera o envio (Instagram mostra o anel no avatar) antes do próximo
@@ -968,7 +972,7 @@ public class Postador extends AccessibilityService {
 
     /** botão do perfil na barra de baixo do Instagram ("Perfil"/"Profile") */
     AccessibilityNodeInfo abaPerfil(AccessibilityNodeInfo r) {
-        int alt = tela().heightPixels;
+        Rect ja = areaIG();   // 1.37: tela dividida
         java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>();
         q.add(r);
         int k = 0;
@@ -980,7 +984,7 @@ public class Postador extends AccessibilityService {
                 if ((d.equals("perfil") || d.equals("profile")) && n.isVisibleToUser()) {
                     Rect b = new Rect();
                     n.getBoundsInScreen(b);
-                    if (b.centerY() > alt * 0.8f) return n;
+                    if (b.centerY() > ja.top + ja.height() * 0.8f) return n;
                 }
                 for (int i = 0; i < n.getChildCount(); i++) q.add(n.getChild(i));
             } catch (Exception ignored) { }
@@ -1029,6 +1033,23 @@ public class Postador extends AccessibilityService {
                 r.exactCenterY() + (rnd.nextFloat() - 0.5f) * r.height() * 0.3f);
     }
 
+    /** 1.37: área da janela do Instagram na tela (em tela dividida ele ocupa só uma parte). Sem janela -> tela inteira. */
+    Rect areaIG() {
+        DisplayMetrics dm = tela();
+        Rect cheia = new Rect(0, 0, dm.widthPixels, dm.heightPixels);
+        try {
+            for (android.view.accessibility.AccessibilityWindowInfo w : getWindows()) {
+                if (w.getType() != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r == null || !IG.contentEquals(r.getPackageName() == null ? "" : r.getPackageName())) continue;
+                Rect b = new Rect();
+                w.getBoundsInScreen(b);
+                if (b.width() > dm.widthPixels / 4 && b.height() > dm.heightPixels / 4) return b;
+            }
+        } catch (Exception ignored) { }
+        return cheia;
+    }
+
     DisplayMetrics tela() {
         DisplayMetrics dm = new DisplayMetrics();
         try { ((WindowManager) getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(dm); }
@@ -1037,8 +1058,8 @@ public class Postador extends AccessibilityService {
     }
 
     void tocarPct(float px, float py) {
-        DisplayMetrics dm = tela();
-        tocar(dm.widthPixels * (px + (rnd.nextFloat() - 0.5f) * 0.02f), dm.heightPixels * (py + (rnd.nextFloat() - 0.5f) * 0.01f));
+        Rect a = areaIG();   // 1.37: % da janela do Instagram (tela dividida), não da tela inteira
+        tocar(a.left + a.width() * (px + (rnd.nextFloat() - 0.5f) * 0.02f), a.top + a.height() * (py + (rnd.nextFloat() - 0.5f) * 0.01f));
     }
 
     void tocar(float x, float y) {
