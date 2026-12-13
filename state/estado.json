@@ -267,7 +267,7 @@
   }
  },
  "cmd_ultimo": 2238264,
- "contagem_dia": 242,
+ "contagem_dia": 243,
  "cupom_min": {
   "02MELI": {
    "min": 159.0,
@@ -360,10 +360,10 @@
    "valor": 20.0
   },
   "2U6U32Q": {
-   "min": 119.0,
-   "t": 1797179732.7554119,
+   "min": 399.0,
+   "t": 1797199221.4224284,
    "tipo": "fixed",
-   "valor": 25.0
+   "valor": 65.0
   },
   "300PAYDAY": {
    "min": 3200.0,
@@ -856,6 +856,12 @@
    "t": 1797007941.740309,
    "tipo": "percent",
    "valor": 15.0
+  },
+  "MELI21": {
+   "min": 119.0,
+   "t": 1797199236.5032587,
+   "tipo": "fixed",
+   "valor": 20.0
   },
   "MELI2Z": {
    "min": 119.0,
@@ -1451,6 +1457,13 @@
   ]
  },
  "dia": "2026-12-13",
+ "dicas_criadas": {
+  "xetdaspromocoes:102097": {
+   "ok": false,
+   "t": 1797198102
+  }
+ },
+ "dicas_offset": 863600142,
  "feitos": {
   "apromodaluh:161618": {
    "r": "pulado:atrasado na fila",
@@ -1599,6 +1612,10 @@
   "cad:babypromokids:73171": {
    "r": "cad_verificado",
    "t": 1797172416
+  },
+  "cad:babypromokids:73172": {
+   "r": "cad_verificado",
+   "t": 1797198272
   },
   "cad:cacadoresofertas:80309": {
    "r": "cad_verificado",
@@ -1915,6 +1932,10 @@
   "cad:fumotom:59264": {
    "r": "cad_verificado",
    "t": 1797192175
+  },
+  "cad:fumotom:59265": {
+   "r": "cad_verificado",
+   "t": 1797198272
   },
   "cad:gatunopromos:141751": {
    "r": "cad_verificado",
@@ -2375,6 +2396,10 @@
   "cad:gatunopromos:141865": {
    "r": "cad_verificado",
    "t": 1797197913
+  },
+  "cad:gatunopromos:141866": {
+   "r": "cad_verificado",
+   "t": 1797198272
   },
   "cad:gtofertas:197960": {
    "r": "cad_verificado",
@@ -4328,6 +4353,18 @@
    "r": "cad_verificado",
    "t": 1797197913
   },
+  "cad:xetdaspromocoes:102101": {
+   "r": "cad_verificado",
+   "t": 1797198272
+  },
+  "cad:xetdaspromocoes:102102": {
+   "r": "cad_verificado",
+   "t": 1797198272
+  },
+  "cad:xetdaspromocoes:102103": {
+   "r": "cad_verificado",
+   "t": 1797198272
+  },
   "fumotom:59259": {
    "r": "pulado:atrasado na fila",
    "t": 1797172426
@@ -4351,6 +4388,10 @@
   "fumotom:59264": {
    "r": "pulado:repetido",
    "t": 1797192175
+  },
+  "fumotom:59265": {
+   "r": "gerado",
+   "t": 1797198247
   },
   "iuriindica:128873": {
    "r": "pulado:atrasado na fila",
@@ -4455,6 +4496,10 @@
   "juaocupons:29122": {
    "r": "pulado:sem preco",
    "t": 1797196994
+  },
+  "link:https://meli.la/1VudnrX": {
+   "r": "falha",
+   "t": 1797198102
   },
   "link:https://meli.la/2FoNRpd": {
    "r": "falha",
@@ -4675,6 +4720,10 @@
   "link:https://www.amazon.com.br/dp/B08DRHBKPW": {
    "r": "falha",
    "t": 1797173902
+  },
+  "link:https://www.amazon.com.br/dp/B08GH69ZNG": {
+   "r": "gerado",
+   "t": 1797198247
   },
   "link:https://www.amazon.com.br/dp/B08HDNW8D6": {
    "r": "falha",
@@ -6591,6 +6640,10 @@
   "teniscertocupons:67069": {
    "r": "pulado:loja desconhecida",
    "t": 1797197604
+  },
+  "xetdaspromocoes:102097": {
+   "r": "falha",
+   "t": 1797198102
   }
  },
  "fila": [],
@@ -6598,7 +6651,7 @@
   "resumo": true,
   "trava": true
  },
- "link_destravar": "https://www.amazon.com.br/dp/B07JMNYK7X",
+ "link_destravar": "https://www.amazon.com.br/dp/B08GH69ZNG",
  "perfil": {
   "faixas": [
    557,
@@ -9617,34 +9670,6 @@
   "t": 1797136877
  },
  "postados": [
-  {
-   "ids": [
-    "16109483"
-   ],
-   "p": 225.71,
-   "t": 1797104328,
-   "w": [
-    "eau",
-    "masculino",
-    "million",
-    "perfume",
-    "rabanne",
-    "toilette"
-   ]
-  },
-  {
-   "ids": [],
-   "p": 360.92,
-   "t": 1797104572,
-   "w": [
-    "cinza",
-    "espelhado",
-    "litros",
-    "micro",
-    "mondial",
-    "ondas"
-   ]
-  },
   {
    "ids": [],
    "p": 387.9,
@@ -15908,6 +15933,22 @@
     "dlsc060",
     "longhi"
    ]
+  },
+  {
+   "ids": [
+    "B08GH69ZNG"
+   ],
+   "p": 5.0,
+   "t": 1797198201,
+   "w": [
+    "cremosa",
+    "hair",
+    "lisa",
+    "relax",
+    "soft",
+    "textura",
+    "versao"
+   ]
   }
  ],
  "precos_avisados": {
@@ -17614,15 +17655,15 @@
  },
  "tpl_ultimo": 2032135,
  "ult_aviso_awin": 1796785176.9496832,
- "ult_ciclo": 1797197914.1027513,
+ "ult_ciclo": 1797198272.9104156,
  "ultimo_id": {
   "apromodaluh": 161645,
-  "cadonly:babypromokids": 73171,
+  "cadonly:babypromokids": 73172,
   "cadonly:cacadoresofertas": 80317,
   "cadonly:camisasechuteirasofertas": 20749,
   "cadonly:ctofertaseletroetv": 24437,
   "cadonly:eletrodicasgb": 31546,
-  "cadonly:gatunopromos": 141865,
+  "cadonly:gatunopromos": 141866,
   "cadonly:gtofertas": 197964,
   "cadonly:homemcheiroso": 5951,
   "cadonly:lapromotion": 123001,
@@ -17637,8 +17678,8 @@
   "cadonly:promotop": 263968,
   "cadonly:urubupromo": 45266,
   "cadonly:urubutenis": 2698,
-  "cadonly:xetdaspromocoes": 102100,
-  "fumotom": 59264,
+  "cadonly:xetdaspromocoes": 102103,
+  "fumotom": 59265,
   "iuriindica": 128879,
   "juaocupons": 29122,
   "pechinchou": 245983,
