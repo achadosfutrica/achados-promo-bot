@@ -338,12 +338,17 @@ def _destino():
     tok = os.environ.get("BOT_DICAS_TOKEN", "")
     chat = os.environ.get("CHAT_DICAS_ID", "") or os.environ.get("CHAT_MONITOR_ID", "")
     if tok and chat:
+        from . import dicas_bot
+        chat = dicas_bot.repasse_chat() or chat           # 13/12: /passardicas -> vai para a outra pessoa
         return tok, chat
     return os.environ.get("BOT_MONITOR_TOKEN", ""), os.environ.get("CHAT_MONITOR_ID", "")
 
 
-def _enviar(token, chat, msg):
-    body = json.dumps({"chat_id": chat, "text": msg, "parse_mode": "HTML"}).encode()
+def _enviar(token, chat, msg, teclado=None):
+    d = {"chat_id": chat, "text": msg, "parse_mode": "HTML"}
+    if teclado:
+        d["reply_markup"] = {"inline_keyboard": teclado}      # 13/12: botao Criar promocao
+    body = json.dumps(d).encode()
     req = urllib.request.Request("https://api.telegram.org/bot%s/sendMessage" % token, data=body,
                                  headers={"Content-Type": "application/json"}, method="POST")
     urllib.request.urlopen(req, timeout=20)
@@ -352,11 +357,13 @@ def _enviar(token, chat, msg):
 def _trabalhar():
     from .cadastro_canais import _enviar_monitor, _log_fundo
     while True:
-        msg, rotulo = _FILA.get()
+        msg, rotulo, teclado = _FILA.get()
         try:
             tok, chat = _destino()
+            if tok != os.environ.get("BOT_DICAS_TOKEN", ""):
+                teclado = None                              # o botao so funciona no bot de dicas
             try:
-                _enviar(tok, chat, msg)
+                _enviar(tok, chat, msg, teclado)
                 _log_fundo("  menor preço avisado: %s" % rotulo)
             except Exception as e:  # noqa
                 if tok == os.environ.get("BOT_MONITOR_TOKEN", ""):
@@ -426,7 +433,8 @@ def conferir(posts_por_canal, cfg, est, log=print, agora=None):
                    "Post do canal: https://t.me/%s/%s" % (canal, pid) + chr(10) +
                    "Seu post: %s" % _link_grupo(grupo, meu[2]))
             try:
-                _FILA.put_nowait((msg, "%s:%s" % (canal, pid)))
+                from . import dicas_bot
+                _FILA.put_nowait((msg, "%s:%s" % (canal, pid), dicas_bot.teclado_dica(canal, pid)))
                 n += 1
             except queue.Full:
                 log("  aviso: fila do alerta de menor preço cheia")

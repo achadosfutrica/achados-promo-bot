@@ -8,7 +8,7 @@ import time
 
 from . import config as C
 from . import filtro, inteligencia, links, lojas_extra, ml_vendedor, repetidos, templates, texto as T, vigia, painel, sentinela
-from . import cadastro_canais, saude, precos_meus
+from . import cadastro_canais, saude, precos_meus, dicas_bot
 from .driver import Driver, Falha
 from .estado import Estado
 
@@ -36,9 +36,11 @@ def avisar_esgotado(chave, canal, texto, cfg, est, modo, log, avisar_robo):
 
 
 def processar_post(post_id, canal, texto, cfg, est, driver, modo, log, notificar,
-                   avisar_robo=_sem, divulgador=None, ml_extra=None, resolver=None, midia=None):
+                   avisar_robo=_sem, divulgador=None, ml_extra=None, resolver=None, midia=None, forcar=False):
+    # forcar (13/12, botao Criar promocao do bot de dicas): voce pediu -> nao pula por "ja visto/repetido/
+    # mesmo link", mas TODAS as conferencias continuam (preco da loja, esgotado, cupom esgotado/desconhecido)
     chave = "%s:%s" % (canal, post_id)
-    if est.ja_fez(chave):
+    if est.ja_fez(chave) and not forcar:
         return "repetido"
     _ant = next((x for x in (est.d.get("retry") or []) if x.get("canal") == canal and x.get("id") == post_id), None)
     if _ant:
@@ -146,7 +148,7 @@ def processar_post(post_id, canal, texto, cfg, est, driver, modo, log, notificar
     # mesmo produto já saiu hoje (pelo robô ou no seu grupo)? só repete se o preço caiu bastante
     rcfg = cfg.get("repetidos") or {}
     reg = repetidos.registro(limpo, link, info.get("preco"))
-    if rcfg.get("ligado", True):
+    if rcfg.get("ligado", True) and not forcar:
         hist = (est.d.get("postados") or []) + (est.d.get("_grupo_hoje") or [])
         rep, motivo = repetidos.ja_postado(reg, hist, rcfg.get("faixas"), rcfg.get("horas", 24), acima=rcfg.get("acima", repetidos.ACIMA))
         if rep:
@@ -155,7 +157,7 @@ def processar_post(post_id, canal, texto, cfg, est, driver, modo, log, notificar
             return "pulado"
     chave_link = "link:" + link
     ant = est.d.get("feitos", {}).get(chave_link)
-    if ant and modo == "live" and time.time() - ant.get("t", 0) < 12 * 3600:   # canal repostou o MESMO produto em 12 h: não tenta de novo
+    if ant and modo == "live" and not forcar and time.time() - ant.get("t", 0) < 12 * 3600:   # canal repostou o MESMO produto em 12 h: não tenta de novo
         log("  pulado %s (mesmo link ja tentado: %s)" % (chave, ant.get("r")))
         est.marcar(chave, "pulado:mesmo link")
         return "pulado"
@@ -212,7 +214,7 @@ def processar_post(post_id, canal, texto, cfg, est, driver, modo, log, notificar
                 driver.conv.marcar_falha(msg_e)      # 27/11: bot travado sai do rodizio por 5 min
             except Exception:  # noqa
                 pass
-        if modo == "live" and not definitiva and tent < 3:
+        if modo == "live" and not definitiva and tent < 3 and not forcar:
             # falha passageira (tela velha, bot lento...): NAO perde a promocao, tenta de novo em ~8 min (ate 3 vezes)
             tents[chave] = tent
             est.d["feitos"].pop(chave, None)
@@ -692,9 +694,45 @@ def main():
                 _conv["c"] = convs[0] if len(convs) == 1 else MultiConv(convs)
             return _conv["c"]
 
+        def criar_da_dica(canal, pid):
+            """13/12: botao 🚀 Criar promocao do bot de dicas -> (ok, texto da resposta)."""
+            from .cadastro_canais import _esc
+            if cfg["mode"] != "live":
+                return False, "⚠️ O robô está em modo <b>%s</b>: não gera promoção agora." % cfg["mode"]
+            m = client.get_messages(canal, ids=pid)
+            txt = (m.message or "") if m else ""
+            if not txt:
+                return False, "❌ O post do canal foi apagado. Não criei."
+            avisos = []
+            chave = "%s:%s" % (canal, pid)
+            res = processar_post(pid, canal, txt, cfg, est, Driver(conv_divulgador(), cfg, log), cfg["mode"], log,
+                                 lambda msg: avisos.append(msg), avisar_robo=avisar_robo, divulgador=Divulgador(),
+                                 resolver=resolver_vivo, midia=midia, forcar=True)
+            r = ((est.d.get("feitos") or {}).get(chave) or {}).get("r", "")
+            if res == "gerado":
+                return True, "✅ <b>Promoção criada!</b> Preço, cupom e estoque conferidos; foi para um robô do rodízio."
+            if res == "duplicado":
+                return True, "ℹ️ O Divulgador já tinha essa promoção (não publiquei de novo)."
+            det = " ".join(avisos) or r
+            if "VALOR NAO" in det:
+                motivo = "💲 O preço na loja não é mais o da dica."
+            elif "ESGOTADO" in det.upper() or "esgotado" in r:
+                motivo = "🚫 Produto ou cupom esgotado."
+            elif "cupom desconhecido" in det:
+                motivo = "🎟️ O cupom não está ativo no Divulgador."
+            elif r.startswith("pulado:"):
+                motivo = "⏭️ Não passou nas regras: %s." % r[7:]
+            else:
+                motivo = "⚠️ Falhou."
+            return False, "❌ <b>Não criei.</b> %s\n<i>%s</i>" % (motivo, _esc(det[:350]))
+
         def painel_agora():
             painel.ler_comandos(client, est, log, cfg)
             painel.resumo_se_hora(client, est, log)
+            try:                                  # 13/12: botoes do bot de dicas (Criar promocao / passar dicas)
+                dicas_bot.atender(est, log, criar_da_dica)
+            except Exception as e:  # noqa
+                log("aviso: bot de dicas: %r" % e)
 
         def ciclo(posts=None):
             painel_agora()
