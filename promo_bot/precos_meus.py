@@ -412,6 +412,15 @@ def conferir(posts_por_canal, cfg, est, log=print, agora=None):
             igual = preco >= meu[0] * 0.99 - 0.005          # diferenca de menos de 1% conta como igual (centavos nao sao novidade)
             if igual and agora - meu[1] < 24 * 3600:
                 continue                                  # voce acabou de postar por esse preco
+            # 13/12: o robo ja mandou postar (este post ou o mesmo produto hoje) -> dica nao serve pra nada
+            feito = ((est.d.get("feitos") or {}).get("%s:%s" % (canal, pid)) or {}).get("r", "")
+            if feito in ("gerado", "duplicado", "em_andamento"):
+                continue
+            rcfg = cfg.get("repetidos") or {}
+            rep, _m = repetidos.ja_postado(repetidos.registro(txt, "", preco), (est.d.get("postados") or []) + (est.d.get("_grupo_hoje") or []),
+                                          rcfg.get("faixas"), rcfg.get("horas", 24), acima=rcfg.get("acima", repetidos.ACIMA))
+            if rep:
+                continue
             ja = _AVISADOS.get(meu[5]) or _AVISADOS.get(chave)
             if ja and agora - ja[1] < 12 * 3600 and preco >= ja[0] - 0.005:
                 continue                                  # ja avisei esse produto por esse preco (ou menor)

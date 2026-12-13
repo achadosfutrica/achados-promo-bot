@@ -63,6 +63,10 @@ public class Postador extends AccessibilityService {
         // 1.16: cupom do Mercado Livre (caminho separado do Stories)
         String pk = (e == null || e.getPackageName() == null) ? "" : e.getPackageName().toString();
         // 1.18: o cupom ML não usa mais o app do ML (página invisível MlWeb)
+        // 1.36: aviso rápido (toast) da Shopee enquanto o celular aplica um cupom
+        if (shopee != null && ShopeeCupom.PK.equals(pk) && e.getEventType() == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
+            try { for (CharSequence t : e.getText()) shopee.aviso(t); } catch (Exception ignored) { }
+        }
         if (!rodando) return;
         // checagem rápida de avisos de bloqueio/erro a cada mudança de tela do Instagram
         try {
@@ -694,16 +698,21 @@ public class Postador extends AccessibilityService {
     /** 1.18: a cada 60 s busca cupons ML novos do robô e adiciona numa página INVISÍVEL (não abre o app do ML) */
     MlWeb mlWeb;
     MlWeb ml() { if (mlWeb == null) mlWeb = new MlWeb(this); return mlWeb; }
+    ShopeeCupom shopee;
+    ShopeeCupom shp() { if (shopee == null) shopee = new ShopeeCupom(this); return shopee; }
     void mlLaco() {
         if (eu != this) return;
-        hMl.postDelayed(this::mlLaco, 60000);
+        hMl.postDelayed(this::mlLaco, 20000);   // 1.36: a cada 20 s (antes 60 s) -> aviso de falha chega rápido
         try {
             MlCupom.p(this).edit().remove("fila").apply();   // limpa trabalho antigo da 1.17
-            if (ml().ocupado() || !telaLigada()) return;
+            if (ml().ocupado() || shp().ocupado() || !telaLigada()) return;
             new Thread(() -> {
-                List<String> cods = MlCupom.pendentes();
+                List<String[]> cods = MlCupom.pendentes3();
                 if (cods.isEmpty()) return;
-                hMl.post(() -> ml().rodar(cods));
+                List<String> ml = new ArrayList<>(), sh = new ArrayList<>();
+                for (String[] c : cods) ("shopee".equals(c[1]) ? sh : ml).add(c[0]);
+                if (!ml.isEmpty()) hMl.post(() -> ml().rodar(ml));
+                if (!sh.isEmpty()) hMl.post(() -> shp().rodar(sh));   // 1.36: cupom Shopee (Meus Cupons -> Inserir código)
             }).start();
         } catch (Exception ignored) { }
     }

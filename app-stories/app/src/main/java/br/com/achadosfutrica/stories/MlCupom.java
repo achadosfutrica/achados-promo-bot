@@ -93,6 +93,23 @@ public class MlCupom {
         return l;
     }
 
+    /** 1.36: fila com a loja de cada código: {código, "ml"|"shopee"} */
+    static List<String[]> pendentes3() {
+        List<String[]> l = new ArrayList<>();
+        String r = get(FILA + "pend?v=3&k=" + K);
+        if (r == null) return l;
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(r);
+            for (int i = 0; i < a.length() && l.size() < 5; i++) {
+                org.json.JSONObject o = a.optJSONObject(i);
+                String k = (o == null ? a.optString(i) : o.optString("c")).toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9_-]", "");
+                String lj = o == null ? "ml" : o.optString("l", "ml");
+                if (k.length() >= 3) l.add(new String[]{k, "shopee".equals(lj) ? "shopee" : "ml"});
+            }
+        } catch (Exception ignored) { }
+        return l;
+    }
+
     static void informar(String cod, boolean ok, String motivo) {
         new Thread(() -> {
             try {
