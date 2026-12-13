@@ -8,7 +8,7 @@ import time
 
 from . import config as C
 from . import filtro, inteligencia, links, lojas_extra, ml_vendedor, repetidos, templates, texto as T, vigia, painel, sentinela
-from . import cadastro_canais, saude, precos_meus, dicas_bot
+from . import cadastro_canais, saude, precos_meus, dicas_bot, monitora_botao
 from .driver import Driver, Falha
 from .estado import Estado
 
@@ -733,11 +733,16 @@ def main():
                 dicas_bot.atender(est, log, criar_da_dica)
             except Exception as e:  # noqa
                 log("aviso: bot de dicas: %r" % e)
+            try:                                  # 13/12: botao Criar promocao do @Achadosfutricamonitorabot
+                monitora_botao.atender(est, log, criar_da_dica)
+            except Exception as e:  # noqa
+                log("aviso: botao do monitora: %r" % e)
 
         def ciclo(posts=None):
             painel_agora()
             templates.encaminhar_manuais(client, cfg, est, log, cfg["mode"])   # @di48291bot -> não vira arte
             extras = {}
+            lidos_aqui = posts is None
             if posts is None:
                 posts = _ler_canais(client, cfg, est, log)
                 try:                                              # 27/11: alerta de BUG (todos os canais de promoção)
@@ -749,10 +754,8 @@ def main():
                         log("aviso: alerta de cadastro DESLIGADO (faltam CADASTRO_CANAIS_URL/CHAVE ou BOT_MONITOR_TOKEN/CHAT_MONITOR_ID no workflow)")
                         est.d["_aviso_cadastro"] = 1
                 else:
-                    cadastro_canais.enfileirar(posts, est, log)   # 27/11: em segundo plano, nunca segura o ciclo
                     try:                                          # 27/11: canais só de cadastro (não geram promoção)
                         extras = _ler_canais_cadastro(client, cfg, est, log)
-                        cadastro_canais.enfileirar(extras, est, log)
                         cadastro_canais.enfileirar_bugs(extras, est, log)   # BUG também nos canais de nicho
                     except Exception as e:  # noqa
                         log("aviso: canais de cadastro: %r" % e)
@@ -761,6 +764,12 @@ def main():
             est.d["_grupo_hoje"] = grupo_hoje(client, cfg, log)
             cont = rodar(cfg, posts, est, drv, log, notificar, dormir=dormir, avisar_robo=avisar_robo,
                          divulgador=Divulgador(), resolver=resolver_vivo, perfil=perfil, midia=midia)
+            if lidos_aqui and cadastro_canais.configurado():     # 13/12: DEPOIS de gerar -> nao avisa cadastro do que o robo acabou de postar
+                try:
+                    cadastro_canais.enfileirar(posts, est, log)   # em segundo plano, nunca segura o ciclo
+                    cadastro_canais.enfileirar(extras, est, log)
+                except Exception as e:  # noqa
+                    log("aviso: alerta de cadastro: %r" % e)
             try:                                  # 27/11: alerta de MENOR PREÇO (13/12: DEPOIS de gerar -> nao manda dica do que o robo acabou de postar)
                 precos_meus.atualizar(client, cfg, log)
                 precos_meus.conferir(posts, cfg, est, log)

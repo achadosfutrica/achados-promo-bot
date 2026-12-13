@@ -49,7 +49,12 @@ def avisar(achados, canal, texto, link, log=print):
         body = json.dumps({"chat_id": chat, "text": msg, "parse_mode": "HTML"}).encode()
         req = urllib.request.Request("https://api.telegram.org/bot%s/sendMessage" % token, data=body,
                                       headers={"Content-Type": "application/json"}, method="POST")
-        urllib.request.urlopen(req, timeout=20)
+        with urllib.request.urlopen(req, timeout=20) as r:
+            mid = (json.loads(r.read().decode() or "{}").get("result") or {}).get("message_id")
+        m = re.match(r"https?://t\.me/([A-Za-z0-9_]+)/(\d+)", link or "")
+        if mid and m:                        # 13/12: botao 🚀 Criar promocao (igual ao do bot de dicas)
+            from . import monitora_botao
+            monitora_botao.colocar_botao(token, chat, mid, m.group(1), m.group(2))
     except Exception as e:  # noqa
         log("  aviso: nao consegui avisar cadastro (%d pessoas): %r" % (len(achados), e))
 
@@ -141,6 +146,29 @@ def _so_novos(achados, txt, canal):
 _AVISADOS_MEM = {}
 
 
+def _produto_ja_postado(txt):
+    """13/12: o MESMO produto (codigo ou titulo parecido) ja foi mandado postar hoje pelos robos e o preco nao
+    caiu o bastante pra repostar -> o aviso de cadastro nao precisa ir (mesma regra dos robos/dicas)."""
+    est = _EST_ATUAL.get("est")
+    if est is None:
+        return False
+    try:
+        from . import repetidos
+        from . import texto as T
+        preco = None
+        try:
+            preco = T.preco(txt) if hasattr(T, "preco") else None
+        except Exception:  # noqa
+            preco = None
+        if preco is None:
+            preco = _preco(txt)
+        hist = (est.d.get("postados") or []) + (est.d.get("_grupo_hoje") or [])
+        rep, _ = repetidos.ja_postado(repetidos.registro(txt, "", preco), hist)
+        return bool(rep)
+    except Exception:  # noqa
+        return False
+
+
 def _trabalhar():
     while True:
         canal, pid, txt = _FILA.get()
@@ -148,6 +176,8 @@ def _trabalhar():
             t0 = time.time()
             if _ja_virou_promocao(canal, pid):
                 _log_fundo("  cadastro %s:%s pulado (esse post ja virou promocao de verdade)" % (canal, pid))
+            elif _produto_ja_postado(txt):
+                _log_fundo("  cadastro %s:%s pulado (o robo ja mandou postar esse produto hoje)" % (canal, pid))
             else:
                 achados = verificar(txt, canal, log=_log_fundo)
                 achados = _so_novos(achados, txt, canal)      # 05/12: mesmo produto p/ o mesmo cliente so 1x
