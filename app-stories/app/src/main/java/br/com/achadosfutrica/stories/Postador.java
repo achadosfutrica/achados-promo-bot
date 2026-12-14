@@ -706,10 +706,11 @@ public class Postador extends AccessibilityService {
     ShopeeCupom shp() { if (shopee == null) shopee = new ShopeeCupom(this); return shopee; }
     void mlLaco() {
         if (eu != this) return;
-        hMl.postDelayed(this::mlLaco, 20000);   // 1.36: a cada 20 s (antes 60 s) -> aviso de falha chega rápido
+        // 1.38: busca a fila também com a TELA APAGADA (antes só com a tela ligada -> "o celular não pegou a tempo")
+        hMl.postDelayed(this::mlLaco, telaLigada() ? 20000 : 45000);
         try {
             MlCupom.p(this).edit().remove("fila").apply();   // limpa trabalho antigo da 1.17
-            if (ml().ocupado() || shp().ocupado() || !telaLigada()) return;
+            if (ml().ocupado() || shp().ocupado()) return;
             new Thread(() -> {
                 List<String[]> cods = MlCupom.pendentes3();
                 if (cods.isEmpty()) return;
