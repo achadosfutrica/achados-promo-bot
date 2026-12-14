@@ -47,6 +47,7 @@ public class Fila extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        pedirSemEconomia();
         int p = dp(16);
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
@@ -317,5 +318,17 @@ public class Fila extends Activity {
         r.addView(e);
         l.addView(r);
         return e;
+    }
+
+    /** 1.39: tira o app da economia de bateria (Doze), senão o celular dormindo não busca os cupons a tempo */
+    void pedirSemEconomia() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT < 23) return;
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            if (pm.isIgnoringBatteryOptimizations(getPackageName())) return;
+            android.content.Intent i = new android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    android.net.Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+        } catch (Exception ignored) { }
     }
 }
