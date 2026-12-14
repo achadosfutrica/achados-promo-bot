@@ -268,16 +268,13 @@ _BLOQUEADOS = set()        # destinos cujo token NAO e do bot esperado (conferid
 
 
 def destinos_bug():
-    """28/11: para onde vai o alerta de BUG, na ordem de tentativa: [(rotulo, token, chat)].
-    1o o @AchadosFutricaBot (secret BOT_ROBO_TOKEN; chat = CHAT_ROBO_ID ou o mesmo chat do monitora, que e o seu Telegram);
-    2o o @Achadosfutricamonitorabot como reserva (o aviso nunca se perde se o 1o faltar ou falhar).
-    Um destino cujo token e de OUTRO bot (ver verificar_bots) fica de fora."""
+    """14/12 (pedido do Oscar): para onde vai o alerta de BUG: [(rotulo, token, chat)].
+    Ate 13/12 tentava 1o o @AchadosFutricaBot (BOT_ROBO_TOKEN) e so usava o @Achadosfutricamonitorabot
+    como reserva. O Oscar pediu pra esse alerta NUNCA ir pro robo principal -- agora vai sempre e so
+    pelo @Achadosfutricamonitorabot. BOT_ROBO_TOKEN/CHAT_ROBO_ID ficam sem uso aqui (verificar_bots
+    continua conferindo esse token normalmente, sem problema)."""
     chat_m = os.environ.get("CHAT_MONITOR_ID", "")
     out = []
-    tr = os.environ.get("BOT_ROBO_TOKEN", "")
-    chat_r = os.environ.get("CHAT_ROBO_ID", "") or chat_m
-    if tr and chat_r and ROTULO_ROBO not in _BLOQUEADOS:
-        out.append((ROTULO_ROBO, tr, chat_r))
     tm = os.environ.get("BOT_MONITOR_TOKEN", "")
     if tm and chat_m and ROTULO_MONITORA not in _BLOQUEADOS:
         out.append((ROTULO_MONITORA, tm, chat_m))
@@ -335,21 +332,8 @@ def verificar_bots(log=print, est=None):
             _enviar_monitor("⚠️ <b>Token conferido no robo</b>: " + _esc(p))
         except Exception as e:  # noqa
             log("  aviso: nao consegui avisar o problema do token: %r" % e)
-    if "robo" in nomes and ROTULO_ROBO not in _BLOQUEADOS and est is not None:
-        if est.d.get("bug_robo_ok") != nomes["robo"]:
-            chat = os.environ.get("CHAT_ROBO_ID", "") or os.environ.get("CHAT_MONITOR_ID", "")
-            try:
-                _telegram(toks["robo"], chat, "✅ Token conferido: aqui e o %s. Os alertas de BUG (com a mensagem pronta) "
-                          "do robo de promocoes vao chegar neste chat." % ROTULO_ROBO, html=False)
-                est.d["bug_robo_ok"] = nomes["robo"]
-                log("  confirmacao enviada no chat do %s" % ROTULO_ROBO)
-            except Exception as e:  # noqa
-                log("  aviso: o %s nao conseguiu te mandar mensagem (%r): aperte /start nele" % (ROTULO_ROBO, e))
-                try:
-                    _enviar_monitor("⚠️ O %s nao conseguiu te mandar mensagem: abra o chat dele e aperte /start. "
-                                    "Enquanto isso o alerta de BUG vai pelo monitora." % ROTULO_ROBO)
-                except Exception:  # noqa
-                    pass
+    # 14/12: o alerta de BUG nao usa mais o @AchadosFutricaBot (ver destinos_bug) -- a confirmacao "os
+    # alertas de BUG vao chegar neste chat" no chat do robo ficaria errada, entao nao manda mais.
     return nomes
 
 
@@ -386,7 +370,7 @@ def mensagem_pronta_bug(txt, limite=900):
 
 
 def _enviar_bug(canal, pid, txt, log=print):
-    """Manda o alerta + a mensagem pronta. Tenta o @AchadosFutricaBot e, se faltar/falhar, o monitora. Volta o rotulo do destino."""
+    """Manda o alerta + a mensagem pronta. So pelo @Achadosfutricamonitorabot (ver destinos_bug). Volta o rotulo do destino."""
     resumo = _esc((txt or "").strip()[:600])
     alerta = ("\U0001F41E <b>BUG encontrado</b> · canal <b>%s</b>" % _esc(canal) + chr(10) + chr(10) + resumo +
               chr(10) + chr(10) + "https://t.me/%s/%s" % (canal, pid))
@@ -396,7 +380,7 @@ def _enviar_bug(canal, pid, txt, log=print):
                    "passe pelo Divulgador para sair com o seu afiliado.")
     erros = []
     for rotulo, token, chat in destinos_bug():
-        msg = alerta if not erros else ("⚠️ (nao consegui avisar no @AchadosFutricaBot: %s)" % _esc(str(erros[0])[:80]) + chr(10) + chr(10) + alerta)
+        msg = alerta if not erros else ("⚠️ (nao consegui avisar no %s: %s)" % (erros[-1][0], _esc(str(erros[-1][1])[:80])) + chr(10) + chr(10) + alerta)
         ok = False
         for tent in (1, 2, 3):
             try:
@@ -404,7 +388,7 @@ def _enviar_bug(canal, pid, txt, log=print):
                 ok = True
                 break
             except Exception as e:  # noqa
-                erros.append("%s: %r" % (rotulo, e))
+                erros.append((rotulo, e))
                 time.sleep(2 * tent)
         if not ok:
             continue
@@ -417,7 +401,7 @@ def _enviar_bug(canal, pid, txt, log=print):
                     log("  aviso: mensagem pronta do BUG %s:%s nao saiu em %s: %r" % (canal, pid, rotulo, e))
                     time.sleep(2)
         return rotulo
-    raise RuntimeError("; ".join(erros) or "sem destino para o alerta de BUG")
+    raise RuntimeError("; ".join("%s: %r" % (r, e) for r, e in erros) or "sem destino para o alerta de BUG")
 
 
 def _esc(t):
