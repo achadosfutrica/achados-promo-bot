@@ -95,13 +95,16 @@ public class MlWeb {
     void proximo() {
         if (fila.isEmpty()) {
             atual = null;
+            acordar(false);
             try { CookieManager.getInstance().flush(); } catch (Exception ignored) { }
             h.postDelayed(() -> { if (atual == null) destruir(); }, 3000);
             return;
         }
         atual = fila.remove(0);
+        acordar(true);
         criar();
         if (w == null) { terminar(false, "não consegui criar a página invisível"); return; }
+        try { w.onResume(); w.resumeTimers(); } catch (Exception ignored) { }   // 1.38: página ativa mesmo com a tela apagada
         inicio = System.currentTimeMillis();
         etapa = 0;
         etapaEm = inicio;
@@ -109,6 +112,25 @@ public class MlWeb {
         final int g = ++geracao;
         w.loadUrl(MlCupom.URL_ML);
         h.postDelayed(() -> passo(g), 3000);
+        // 1.38: vigia. Se a página travar (o passo só continuava quando a página respondia), encerra o código
+        // com aviso em vez de ficar parado para sempre ("o celular não respondeu") e recria a página.
+        h.postDelayed(() -> { if (g == geracao && atual != null) { travou = true; terminar(false, "a página do ML travou (o celular estava ocupado ou com a tela apagada)"); } }, POR_CODIGO + 10000);
+    }
+
+    boolean travou = false;
+    android.os.PowerManager.WakeLock wl;
+
+    /** 1.38: mantém o processador acordado só enquanto aplica os cupons (tela apagada) */
+    void acordar(boolean sim) {
+        try {
+            if (sim) {
+                if (wl == null) {
+                    wl = ((android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE)).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "stories:mlcupom");
+                    wl.setReferenceCounted(false);
+                }
+                wl.acquire(5 * 60 * 1000L);
+            } else if (wl != null && wl.isHeld()) wl.release();
+        } catch (Exception ignored) { }
     }
 
     /** 1.31: diagnóstico da página do ML (campos, botões e texto) para eu ajustar com dado real */
@@ -119,8 +141,11 @@ public class MlWeb {
             + "o.antes=(window.__futB||'').slice(0,1500);o.texto=(document.body&&document.body.innerText||'').slice(0,4000);"
             + "return JSON.stringify(o);}catch(e){return 'erro '+e;}})()";
 
-    void enviarDiag(String cod, boolean ok, String motivo, Runnable depois) {
-        if (w == null) { depois.run(); return; }
+    void enviarDiag(String cod, boolean ok, String motivo, Runnable depois0) {
+        if (w == null) { depois0.run(); return; }
+        final boolean[] foi = {false};        // 1.38: se a página não responder em 8 s, segue sem o diagnóstico
+        final Runnable depois = () -> { if (!foi[0]) { foi[0] = true; depois0.run(); } };
+        h.postDelayed(depois, 8000);
         try {
             w.evaluateJavascript(JS_DIAG, r -> {
                 final String corpo = "cod=" + cod + " ok=" + ok + " motivo=" + motivo + "\n" + r;
@@ -139,6 +164,11 @@ public class MlWeb {
     }
 
     void terminar(boolean ok, String motivo) {
+        if (travou) {                         // 1.38: página travada -> sem diagnóstico (ele também ficaria preso); recria a página
+            travou = false;
+            diagEnviado = true;
+            destruir();
+        }
         if (atual != null && !diagEnviado) {
             diagEnviado = true;
             geracao++;   // para o laço de passos enquanto o diagnóstico sai

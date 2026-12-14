@@ -54,7 +54,7 @@ public class Postador extends AccessibilityService {
 
     // ---------- ciclo de vida ----------
     final Handler hMl = new Handler(Looper.getMainLooper());   // 1.22: separado, parar() da fila não mata os cupons ML
-    @Override protected void onServiceConnected() { eu = this; hMl.postDelayed(this::mlLaco, 20000); }
+    @Override protected void onServiceConnected() { eu = this; hMl.postDelayed(this::mlLaco, 20000); AlarmeMl.agendar(this); }
     @Override public void onDestroy() { if (eu == this) eu = null; try { if (mlWeb != null) mlWeb.destruir(); } catch (Exception ignored) { } parar("Serviço desligado."); super.onDestroy(); }
     @Override public void onInterrupt() { }
 
@@ -64,6 +64,11 @@ public class Postador extends AccessibilityService {
         String pk = (e == null || e.getPackageName() == null) ? "" : e.getPackageName().toString();
         // 1.18: o cupom ML não usa mais o app do ML (página invisível MlWeb)
         // 1.36: aviso rápido (toast) da Shopee enquanto o celular aplica um cupom
+        // 1.39: chegou notificação do Telegram (o robô avisa no mesmo instante em que o cupom entra na fila):
+        // acorda e busca a fila AGORA, mesmo com o celular dormindo (antes: "o celular não pegou a tempo")
+        if (e != null && e.getEventType() == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED && pk.startsWith("org.telegram")) {
+            mlAcordar();
+        }
         if (shopee != null && ShopeeCupom.PK.equals(pk) && e.getEventType() == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
             try { for (CharSequence t : e.getText()) shopee.aviso(t); } catch (Exception ignored) { }
         }
@@ -706,10 +711,31 @@ public class Postador extends AccessibilityService {
     ShopeeCupom shp() { if (shopee == null) shopee = new ShopeeCupom(this); return shopee; }
     void mlLaco() {
         if (eu != this) return;
-        hMl.postDelayed(this::mlLaco, 20000);   // 1.36: a cada 20 s (antes 60 s) -> aviso de falha chega rápido
+        // 1.38: busca a fila também com a TELA APAGADA (antes só com a tela ligada -> "o celular não pegou a tempo")
+        hMl.postDelayed(this::mlLaco, telaLigada() ? 20000 : 45000);
+        mlBuscar();
+    }
+
+    /** 1.39: acorda o celular (Doze) e busca a fila na hora: notificação do Telegram ou alarme do sistema */
+    long ultimoAcordar = 0;
+    void mlAcordar() {
+        long ag = System.currentTimeMillis();
+        if (ag - ultimoAcordar < 4000) return;
+        ultimoAcordar = ag;
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            android.os.PowerManager.WakeLock w = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "stories:mlq");
+            w.acquire(30000);   // segura o celular acordado enquanto busca (o MlWeb pega o dele se tiver cupom)
+        } catch (Exception ignored) { }
+        hMl.post(this::mlBuscar);
+        hMl.postDelayed(this::mlBuscar, 12000);   // a fila pode chegar alguns segundos depois da notificação
+    }
+
+    void mlBuscar() {
+        if (eu != this) return;
         try {
             MlCupom.p(this).edit().remove("fila").apply();   // limpa trabalho antigo da 1.17
-            if (ml().ocupado() || shp().ocupado() || !telaLigada()) return;
+            if (ml().ocupado() || shp().ocupado()) return;
             new Thread(() -> {
                 List<String[]> cods = MlCupom.pendentes3();
                 if (cods.isEmpty()) return;
