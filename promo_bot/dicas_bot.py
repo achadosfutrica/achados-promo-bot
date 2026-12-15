@@ -21,7 +21,8 @@ from datetime import datetime, timedelta, timezone
 
 BRT = timezone(timedelta(hours=-3))
 HORAS = [1, 2, 3, 6, 12, 24]
-_REP = {"d": None}          # cópia do repasse para a linha que envia as dicas (precos_meus._trabalhar)
+_REP = {"d": None}
+_DIAG = {}          # cópia do repasse para a linha que envia as dicas (precos_meus._trabalhar)
 
 
 def _tok():
@@ -184,9 +185,25 @@ def atender(est, log, criar):
     d = _rep_ler(est)
     if d and float(d.get("ate") or 0) <= time.time():
         _rep_encerrar(est, "o tempo acabou")
+    # 15/12: diagnóstico (o botão não respondia): quem mais está lendo este bot? fica no estado.json
+    if not _DIAG.get("feito"):
+        _DIAG["feito"] = True
+        try:
+            wh = (_api("getWebhookInfo", {}) or {}).get("result") or {}
+            me = (_api("getMe", {}) or {}).get("result") or {}
+            est.d["dicas_diag"] = {"t": int(time.time()), "bot": me.get("username"), "webhook": wh.get("url", ""),
+                                   "pendentes": wh.get("pending_update_count"), "erro_webhook": wh.get("last_error_message", ""),
+                                   "offset": est.d.get("dicas_offset"), "lidos": 0}
+            log("bot de dicas: @%s webhook=%r pendentes=%s" % (me.get("username"), wh.get("url", ""), wh.get("pending_update_count")))
+        except Exception as e:  # noqa
+            log("aviso: diag do bot de dicas: %r" % e)
     try:
         r = _api("getUpdates", {"offset": int(est.d.get("dicas_offset") or 0), "timeout": 0, "limit": 30,
                                 "allowed_updates": ["message", "callback_query"]})
+        if r.get("result"):
+            dg = est.d.setdefault("dicas_diag", {})
+            dg["lidos"] = int(dg.get("lidos") or 0) + len(r["result"])
+            dg["ult_lido"] = int(time.time())
     except Exception as e:  # noqa
         if "409" in str(e):                  # tinha webhook: tira (o bot de dicas nunca usou webhook)
             try:
