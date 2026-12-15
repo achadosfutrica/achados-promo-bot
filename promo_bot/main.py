@@ -256,7 +256,8 @@ def processar_post(post_id, canal, texto, cfg, est, driver, modo, log, notificar
 
 
 def rodar(cfg, posts_por_canal, est, driver, log=print, notificar=lambda m: None, dormir=time.sleep,
-          avisar_robo=_sem, divulgador=None, ml_extra=None, resolver=None, perfil=None, agora=None, midia=None):
+          avisar_robo=_sem, divulgador=None, ml_extra=None, resolver=None, perfil=None, agora=None, midia=None,
+          entre_posts=None):
     """posts_por_canal: {canal: [(id, texto), ...]} em ordem crescente de id.
 
     1) avisos de esgotado e posts que não passam no filtro são tratados na hora;
@@ -277,6 +278,11 @@ def rodar(cfg, posts_por_canal, est, driver, log=print, notificar=lambda m: None
         cont[r] = cont.get(r, 0) + 1
 
     def fazer(canal, pid, txt):
+        if entre_posts:                       # 15/12: botões (Criar promoção) respondem entre um post e outro
+            try:
+                entre_posts()
+            except Exception as e:  # noqa
+                log("aviso: botoes entre posts: %r" % e)
         return processar_post(pid, canal, txt, cfg, est, driver, modo, log, notificar,
                               avisar_robo=avisar_robo, divulgador=divulgador, ml_extra=ml_extra, resolver=resolver,
                               midia=midia)
@@ -734,17 +740,30 @@ def main():
                 motivo = "⚠️ Falhou."
             return False, "❌ <b>Não criei.</b> %s\n<i>%s</i>" % (motivo, _esc(det[:350]))
 
+        _botoes = {"ocupado": False, "ult": 0.0}
+
+        def botoes_agora(forcar=False):
+            """15/12: botões 🚀 Criar promoção (bot de dicas e monitora). Antes só rodavam quando o ciclo
+            de promoções terminava (às vezes 1 h ou mais): agora também entre um post e outro, no máx. a cada 20 s."""
+            if _botoes["ocupado"] or (not forcar and time.time() - _botoes["ult"] < 20):
+                return
+            _botoes["ocupado"], _botoes["ult"] = True, time.time()
+            try:
+                try:                              # 13/12: botoes do bot de dicas (Criar promocao / passar dicas)
+                    dicas_bot.atender(est, log, criar_da_dica)
+                except Exception as e:  # noqa
+                    log("aviso: bot de dicas: %r" % e)
+                try:                              # 13/12: botao Criar promocao do @Achadosfutricamonitorabot
+                    monitora_botao.atender(est, log, criar_da_dica)
+                except Exception as e:  # noqa
+                    log("aviso: botao do monitora: %r" % e)
+            finally:
+                _botoes["ocupado"] = False
+
         def painel_agora():
             painel.ler_comandos(client, est, log, cfg)
             painel.resumo_se_hora(client, est, log)
-            try:                                  # 13/12: botoes do bot de dicas (Criar promocao / passar dicas)
-                dicas_bot.atender(est, log, criar_da_dica)
-            except Exception as e:  # noqa
-                log("aviso: bot de dicas: %r" % e)
-            try:                                  # 13/12: botao Criar promocao do @Achadosfutricamonitorabot
-                monitora_botao.atender(est, log, criar_da_dica)
-            except Exception as e:  # noqa
-                log("aviso: botao do monitora: %r" % e)
+            botoes_agora(forcar=True)
 
         def ciclo(posts=None):
             painel_agora()
@@ -771,7 +790,8 @@ def main():
             perfil = atualizar_perfil(client, cfg, est, log)
             est.d["_grupo_hoje"] = grupo_hoje(client, cfg, log)
             cont = rodar(cfg, posts, est, drv, log, notificar, dormir=dormir, avisar_robo=avisar_robo,
-                         divulgador=Divulgador(), resolver=resolver_vivo, perfil=perfil, midia=midia)
+                         divulgador=Divulgador(), resolver=resolver_vivo, perfil=perfil, midia=midia,
+                         entre_posts=botoes_agora)
             if lidos_aqui and cadastro_canais.configurado():     # 13/12: DEPOIS de gerar -> nao avisa cadastro do que o robo acabou de postar
                 try:
                     cadastro_canais.enfileirar(posts, est, log)   # em segundo plano, nunca segura o ciclo
