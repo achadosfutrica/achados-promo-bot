@@ -39,7 +39,9 @@ def atender(est, log, criar):
     if not token or not chat:
         return
     try:
-        with urllib.request.urlopen(BASE + "/cp/pend?k=" + K, timeout=15) as r:
+        # 15/12: o Cloudflare recusava (403) o "Python-urllib" padrão -> a fila do botão nunca era lida
+        rq = urllib.request.Request(BASE + "/cp/pend?k=" + K, headers={"User-Agent": "Mozilla/5.0 (achados-promo-bot)"})
+        with urllib.request.urlopen(rq, timeout=15) as r:
             pend = json.loads(r.read().decode() or "[]")
     except Exception as e:  # noqa
         log("aviso: fila do Criar promocao (monitora): %r" % e)
