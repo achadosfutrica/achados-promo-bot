@@ -10,8 +10,8 @@
    "t": 1797459080.162912
   },
   "3b69d927|c:viht12co3s2s713": {
-   "p": 2291.89,
-   "t": 1797447912.2865908
+   "p": 1637.0,
+   "t": 1797477729.7532046
   },
   "3b69d927|p:12000 btu condicionado hisense inverter split": {
    "p": 2938.95,
@@ -54,8 +54,8 @@
    "t": 1797459080.162912
   },
   "93114878|c:viht12co3s2s713": {
-   "p": 2291.89,
-   "t": 1797447912.2865908
+   "p": 1637.0,
+   "t": 1797477729.7532046
   },
   "93114878|p:12000 btu condicionado hisense inverter split": {
    "p": 2938.95,
@@ -80,6 +80,10 @@
   "e7d7e3ce|c:50v45ss": {
    "p": 1842.0,
    "t": 1797417850.4301116
+  },
+  "e7d7e3ce|p:dolby hisense q6q qled uhd vision": {
+   "p": 1950.0,
+   "t": 1797477739.556726
   },
   "ff249424|c:13420h": {
    "p": 4859.0,
@@ -229,10 +233,6 @@
    "p": 116.0,
    "t": 1797458906.2098448
   },
-  "pmxnsqxcdab|p:corrida mais nike pra tenis vendido": {
-   "p": 399.0,
-   "t": 1797388089.741175
-  },
   "pmxnsqxcdab|p:court low next nike tenis vision": {
    "p": 389.99,
    "t": 1797466991.1759508
@@ -247,61 +247,55 @@
   }
  },
  "cmd_ultimo": 2265168,
- "contagem_dia": 337,
+ "contagem_dia": 6,
  "cupom_min": {
   "0HMELI": {
    "min": 99.0,
-   "t": 1797455994.972049,
+   "t": 1797475877.3509789,
    "tipo": "percent",
    "valor": 10.0
   },
   "1212D4SH0": {
    "min": 1200.0,
-   "t": 1797455991.8963609,
+   "t": 1797475875.7536178,
    "tipo": "fixed",
    "valor": 200.0
   },
-  "1212ESPECIALMODA20": {
-   "min": 89.0,
-   "t": 1797199613.7367973,
-   "tipo": "fixed",
-   "valor": 20.0
-  },
   "1ESJB7R": {
    "min": 400.0,
-   "t": 1797455992.2299008,
+   "t": 1797475875.9271767,
    "tipo": "fixed",
    "valor": 140.0
   },
   "1M3WTJE": {
    "min": 199.0,
-   "t": 1797455994.9720495,
+   "t": 1797475877.350979,
    "tipo": "percent",
    "valor": 8.0
   },
   "20PROMOTOM": {
    "min": 69.0,
-   "t": 1797455991.8953042,
+   "t": 1797475875.752725,
    "tipo": "percent",
    "valor": 30.0
   },
   "2BKCNL4": {
    "min": 89.0,
-   "t": 1797455992.2299674,
+   "t": 1797475875.9273162,
    "tipo": "percent",
    "valor": 15.0
   },
   "2FD_NQ_NP_933745-MLA113412284913_062026-F": {
    "min": 69.0,
-   "t": 1797455991.8953037,
+   "t": 1797475875.7527246,
    "tipo": "percent",
    "valor": 30.0
   },
   "2U6U32Q": {
    "min": 119.0,
-   "t": 1797455991.8972964,
-   "tipo": "fixed",
-   "valor": 25.0
+   "t": 1797476442.6462927,
+   "tipo": "percent",
+   "valor": 20.0
   },
   "3C0N0M1Z4R20": {
    "min": 99.0,
@@ -311,19 +305,19 @@
   },
   "3WMELI": {
    "min": 200.0,
-   "t": 1797455994.9712758,
+   "t": 1797475877.3503165,
    "tipo": "percent",
    "valor": 15.0
   },
   "4EMELI": {
    "min": 199.0,
-   "t": 1797455994.9721153,
+   "t": 1797475877.3510344,
    "tipo": "fixed",
    "valor": 40.0
   },
   "4JUD4EXTRA": {
    "min": 40.0,
-   "t": 1797455995.3064122,
+   "t": 1797475877.3496332,
    "tipo": "fixed",
    "valor": 10.0
   },
@@ -335,7 +329,7 @@
   },
   "57MELI": {
    "min": 1599.0,
-   "t": 1797455994.9737785,
+   "t": 1797475877.3523843,
    "tipo": "fixed",
    "valor": 250.0
   },
@@ -347,25 +341,25 @@
   },
   "5RMELI": {
    "min": 299.0,
-   "t": 1797455994.9715092,
+   "t": 1797475877.3505123,
    "tipo": "percent",
    "valor": 20.0
   },
   "70OFFN01212": {
    "min": 350.0,
-   "t": 1797455994.9725127,
+   "t": 1797475877.3513584,
    "tipo": "fixed",
    "valor": 70.0
   },
   "A9MELI": {
    "min": 200.0,
-   "t": 1797455994.9718256,
+   "t": 1797475877.3507895,
    "tipo": "percent",
    "valor": 15.0
   },
   "BDMEL18": {
    "min": 200.0,
-   "t": 1797455994.9706414,
+   "t": 1797475877.3497941,
    "tipo": "percent",
    "valor": 15.0
   },
@@ -389,13 +383,13 @@
   },
   "BR1ND3F3L1Z": {
    "min": 60.0,
-   "t": 1797455994.9708045,
+   "t": 1797475877.3499408,
    "tipo": "fixed",
    "valor": 20.0
   },
   "BSJMEL1": {
    "min": 149.0,
-   "t": 1797455994.9708757,
+   "t": 1797475877.3499925,
    "tipo": "percent",
    "valor": 20.0
   },
@@ -407,13 +401,13 @@
   },
   "CH0COT0N3SH0": {
    "min": 60.0,
-   "t": 1797455994.9716492,
+   "t": 1797475877.3506389,
    "tipo": "fixed",
    "valor": 20.0
   },
   "D0Z3D0Z3": {
    "min": 60.0,
-   "t": 1797337562.9793966,
+   "t": 1797476522.2082014,
    "tipo": "fixed",
    "valor": 20.0
   },
@@ -443,7 +437,7 @@
   },
   "F1MD012124FF": {
    "min": 59.0,
-   "t": 1797455994.973822,
+   "t": 1797475877.352421,
    "tipo": "fixed",
    "valor": 10.0
   },
@@ -503,13 +497,13 @@
   },
   "JMELIL18": {
    "min": 119.0,
-   "t": 1797455994.97094,
+   "t": 1797475877.3500485,
    "tipo": "fixed",
    "valor": 20.0
   },
   "JMLH18": {
    "min": 299.0,
-   "t": 1797455994.9706404,
+   "t": 1797475877.3497932,
    "tipo": "percent",
    "valor": 15.0
   },
@@ -521,13 +515,13 @@
   },
   "LU350": {
    "min": 3500.0,
-   "t": 1797455994.972084,
+   "t": 1797475877.351008,
    "tipo": "fixed",
    "valor": 350.0
   },
   "M26ELI": {
    "min": 399.0,
-   "t": 1797455994.9709408,
+   "t": 1797475877.3500488,
    "tipo": "fixed",
    "valor": 40.0
   },
@@ -539,31 +533,31 @@
   },
   "MELI21": {
    "min": 119.0,
-   "t": 1797455994.972431,
+   "t": 1797475877.351289,
    "tipo": "fixed",
    "valor": 20.0
   },
   "MELI85": {
    "min": 199.0,
-   "t": 1797455994.9728422,
+   "t": 1797475877.351636,
    "tipo": "fixed",
    "valor": 40.0
   },
   "MELI8R": {
    "min": 399.0,
-   "t": 1797455994.9715087,
+   "t": 1797475877.3505116,
    "tipo": "fixed",
    "valor": 40.0
   },
   "MELI8T": {
    "min": 299.0,
-   "t": 1797455994.972671,
+   "t": 1797475877.3514886,
    "tipo": "percent",
    "valor": 15.0
   },
   "MELIASC12": {
    "min": 79.0,
-   "t": 1797455994.9717863,
+   "t": 1797475877.3507562,
    "tipo": "percent",
    "valor": 25.0
   },
@@ -587,31 +581,25 @@
   },
   "MELIS0": {
    "min": 1599.0,
-   "t": 1797455994.9724693,
+   "t": 1797475877.3513215,
    "tipo": "fixed",
    "valor": 200.0
   },
-  "MODAMELI15": {
-   "min": 59.0,
-   "t": 1797199613.7366765,
-   "tipo": "percent",
-   "valor": 15.0
-  },
   "N4T4LM41SF3L1Z": {
    "min": 60.0,
-   "t": 1797455994.9713905,
+   "t": 1797475877.3504105,
    "tipo": "fixed",
    "valor": 20.0
   },
   "NATAL15MERCADO": {
    "min": 199.0,
-   "t": 1797455993.983174,
+   "t": 1797475876.8600502,
    "tipo": "percent",
    "valor": 15.0
   },
   "NATALBR50": {
    "min": 249.0,
-   "t": 1797455994.9728928,
+   "t": 1797475877.3516784,
    "tipo": "fixed",
    "valor": 50.0
   },
@@ -623,13 +611,13 @@
   },
   "NBKP10": {
    "min": 159.0,
-   "t": 1797455994.9708748,
+   "t": 1797475877.3499918,
    "tipo": "percent",
    "valor": 15.0
   },
   "PERFEITA": {
    "min": 199.0,
-   "t": 1797455993.9845316,
+   "t": 1797475876.8611658,
    "tipo": "percent",
    "valor": 20.0
   },
@@ -647,7 +635,7 @@
   },
   "PR3S3NT3D3Z3MBR0": {
    "min": 75.0,
-   "t": 1797455994.97193,
+   "t": 1797475877.3508782,
    "tipo": "fixed",
    "valor": 15.0
   },
@@ -665,21 +653,15 @@
   },
   "QEMELI1": {
    "min": 899.0,
-   "t": 1797455994.9737792,
+   "t": 1797475877.352385,
    "tipo": "fixed",
    "valor": 190.0
   },
   "QUEROPROMO": {
    "min": 3.0,
-   "t": 1797455992.2284205,
+   "t": 1797475875.9259307,
    "tipo": "percent",
    "valor": 25.0
-  },
-  "SH0P3EXXB": {
-   "min": 40.0,
-   "t": 1797199615.038927,
-   "tipo": "fixed",
-   "valor": 10.0
   },
   "SH0PROM0CS": {
    "min": 40.0,
@@ -689,13 +671,19 @@
   },
   "SHJDMEL17": {
    "min": 999.0,
-   "t": 1797455994.970942,
+   "t": 1797475877.3500495,
    "tipo": "fixed",
    "valor": 100.0
   },
+  "SJLUME": {
+   "min": 119.0,
+   "t": 1797476468.2245378,
+   "tipo": "percent",
+   "valor": 20.0
+  },
   "TANAHOR4AF": {
    "min": 75.0,
-   "t": 1797455994.9740105,
+   "t": 1797475877.3525913,
    "tipo": "fixed",
    "valor": 20.0
   },
@@ -725,19 +713,17 @@
   },
   "W9MELI": {
    "min": 89.0,
-   "t": 1797455994.9726706,
+   "t": 1797475877.3514876,
    "tipo": "percent",
    "valor": 10.0
   },
   "Z2MELI": {
    "min": 79.0,
-   "t": 1797455994.971191,
+   "t": 1797475877.350257,
    "tipo": "percent",
    "valor": 25.0
   },
   "__avisados": [
-   28781,
-   28838,
    28843,
    28897,
    28994,
@@ -940,7 +926,7 @@
    49600
   ]
  },
- "dia": "2026-12-16",
+ "dia": "2026-12-17",
  "dicas_criadas": {
   "gtofertas:198131": {
    "ok": true,
@@ -981,7 +967,7 @@
   "lidos": 0,
   "offset": 863600147,
   "pendentes": 0,
-  "t": 1797456054,
+  "t": 1797475937,
   "webhook": ""
  },
  "dicas_offset": 863600147,
@@ -1614,6 +1600,34 @@
    "r": "cad_verificado",
    "t": 1797474552
   },
+  "cad:fumotom:59360": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:fumotom:59361": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:fumotom:59362": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:fumotom:59363": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:fumotom:59364": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:fumotom:59365": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:fumotom:59366": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
   "cad:gatunopromos:142673": {
    "r": "cad_verificado",
    "t": 1797458706
@@ -1890,6 +1904,50 @@
    "r": "cad_verificado",
    "t": 1797474552
   },
+  "cad:gatunopromos:142742": {
+   "r": "cad_verificado",
+   "t": 1797476253
+  },
+  "cad:gatunopromos:142743": {
+   "r": "cad_verificado",
+   "t": 1797476253
+  },
+  "cad:gatunopromos:142744": {
+   "r": "cad_verificado",
+   "t": 1797476253
+  },
+  "cad:gatunopromos:142745": {
+   "r": "cad_verificado",
+   "t": 1797476253
+  },
+  "cad:gatunopromos:142746": {
+   "r": "cad_verificado",
+   "t": 1797476253
+  },
+  "cad:gatunopromos:142747": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:gatunopromos:142748": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:gatunopromos:142749": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:gatunopromos:142750": {
+   "r": "cad_verificado",
+   "t": 1797477700
+  },
+  "cad:gatunopromos:142751": {
+   "r": "cad_verificado",
+   "t": 1797477700
+  },
+  "cad:gatunopromos:142752": {
+   "r": "cad_verificado",
+   "t": 1797477700
+  },
   "cad:gtofertas:198484": {
    "r": "cad_verificado",
    "t": 1797458706
@@ -2082,6 +2140,14 @@
    "r": "cad_verificado",
    "t": 1797460737
   },
+  "cad:juaocupons:29192": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:juaocupons:29193": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
   "cad:lapromotion:123125": {
    "r": "cad_verificado",
    "t": 1797460737
@@ -2113,6 +2179,30 @@
   "cad:lapromotion:123132": {
    "r": "cad_verificado",
    "t": 1797470711
+  },
+  "cad:lapromotion:123133": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:lapromotion:123134": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:lapromotion:123135": {
+   "r": "cad_verificado",
+   "t": 1797477700
+  },
+  "cad:lapromotion:123136": {
+   "r": "cad_verificado",
+   "t": 1797477700
+  },
+  "cad:lapromotion:123137": {
+   "r": "cad_verificado",
+   "t": 1797477700
+  },
+  "cad:lapromotion:123138": {
+   "r": "cad_verificado",
+   "t": 1797477700
   },
   "cad:mercaguiga:24696": {
    "r": "cad_verificado",
@@ -2205,6 +2295,42 @@
   "cad:nerdofertas:160310": {
    "r": "cad_verificado",
    "t": 1797474552
+  },
+  "cad:nerdofertas:160311": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:nerdofertas:160312": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:nerdofertas:160313": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:nerdofertas:160314": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:nerdofertas:160315": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:nerdofertas:160316": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:nerdofertas:160317": {
+   "r": "cad_verificado",
+   "t": 1797477700
+  },
+  "cad:nerdofertas:160318": {
+   "r": "cad_verificado",
+   "t": 1797477700
+  },
+  "cad:nerdofertas:160319": {
+   "r": "cad_verificado",
+   "t": 1797477700
   },
   "cad:ofertasmachomoda:6991": {
    "r": "cad_verificado",
@@ -2465,6 +2591,10 @@
   "cad:pechinchou:246654": {
    "r": "cad_verificado",
    "t": 1797474130
+  },
+  "cad:pechinchou:246655": {
+   "r": "cad_verificado",
+   "t": 1797477700
   },
   "cad:perfumepromo:10708": {
    "r": "cad_verificado",
@@ -2869,6 +2999,42 @@
   "cad:pincei:380890": {
    "r": "cad_verificado",
    "t": 1797474552
+  },
+  "cad:pincei:380891": {
+   "r": "cad_verificado",
+   "t": 1797476253
+  },
+  "cad:pincei:380892": {
+   "r": "cad_verificado",
+   "t": 1797476253
+  },
+  "cad:pincei:380893": {
+   "r": "cad_verificado",
+   "t": 1797476253
+  },
+  "cad:pincei:380894": {
+   "r": "cad_verificado",
+   "t": 1797476253
+  },
+  "cad:pincei:380895": {
+   "r": "cad_verificado",
+   "t": 1797476253
+  },
+  "cad:pincei:380896": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:pincei:380897": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:pincei:380898": {
+   "r": "cad_verificado",
+   "t": 1797477700
+  },
+  "cad:pincei:380899": {
+   "r": "cad_verificado",
+   "t": 1797477700
   },
   "cad:pobregram:48045": {
    "r": "cad_verificado",
@@ -3546,6 +3712,10 @@
    "r": "cad_verificado",
    "t": 1797473142
   },
+  "cad:promosdaluh:338403": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
   "cad:promotom:117715": {
    "r": "cad_verificado",
    "t": 1797458706
@@ -3553,6 +3723,14 @@
   "cad:promotom:117716": {
    "r": "cad_verificado",
    "t": 1797460737
+  },
+  "cad:promotom:117717": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:promotom:117718": {
+   "r": "cad_verificado",
+   "t": 1797477217
   },
   "cad:promotop:264114": {
    "r": "cad_verificado",
@@ -3569,6 +3747,14 @@
   "cad:promotop:264117": {
    "r": "cad_verificado",
    "t": 1797466987
+  },
+  "cad:promotop:264118": {
+   "r": "cad_verificado",
+   "t": 1797477700
+  },
+  "cad:promotop:264119": {
+   "r": "cad_verificado",
+   "t": 1797477700
   },
   "cad:teniscertocupons:67130": {
    "r": "cad_verificado",
@@ -3946,6 +4132,18 @@
    "r": "cad_verificado",
    "t": 1797473275
   },
+  "cad:xetdaspromocoes:103064": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:xetdaspromocoes:103065": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
+  "cad:xetdaspromocoes:103066": {
+   "r": "cad_verificado",
+   "t": 1797477217
+  },
   "fumotom:59332": {
    "r": "pulado:atrasado na fila",
    "t": 1797452920
@@ -4029,6 +4227,34 @@
   "fumotom:59359": {
    "r": "falha",
    "t": 1797474552
+  },
+  "fumotom:59360": {
+   "r": "gerado",
+   "t": 1797476868
+  },
+  "fumotom:59361": {
+   "r": "gerado",
+   "t": 1797477014
+  },
+  "fumotom:59362": {
+   "r": "gerado",
+   "t": 1797476796
+  },
+  "fumotom:59363": {
+   "r": "gerado",
+   "t": 1797476942
+  },
+  "fumotom:59364": {
+   "r": "pulado:repetido",
+   "t": 1797476967
+  },
+  "fumotom:59365": {
+   "r": "pulado:repetido",
+   "t": 1797476967
+  },
+  "fumotom:59366": {
+   "r": "pulado:repetido",
+   "t": 1797476967
   },
   "iuriindica:129054": {
    "r": "pulado:atrasado na fila",
@@ -4114,6 +4340,14 @@
    "r": "pulado:sem preco",
    "t": 1797458901
   },
+  "juaocupons:29192": {
+   "r": "pulado:sem preco",
+   "t": 1797476548
+  },
+  "juaocupons:29193": {
+   "r": "pulado:sem preco",
+   "t": 1797476548
+  },
   "link:https://meli.la/199FUHE": {
    "r": "gerado",
    "t": 1797460608
@@ -4197,6 +4431,14 @@
   "link:https://produto.mercadolivre.com.br/MLB-5044170500-kit-2-calcas-jogger-tactel-com-elastano-impulse-_JM": {
    "r": "gerado",
    "t": 1797461116
+  },
+  "link:https://produto.mercadolivre.com.br/MLB-5219595450-camisetas-raglan-proteco-uv-termica-camisas-dry-fit-_JM": {
+   "r": "gerado",
+   "t": 1797476027
+  },
+  "link:https://produto.mercadolivre.com.br/MLB-5228870088-kit-3-camiseta-masculina-lisa-basica-100-algodo-_JM": {
+   "r": "gerado",
+   "t": 1797476705
   },
   "link:https://produto.mercadolivre.com.br/MLB-5298029156-tnis-jada-feminino-puma-_JM": {
    "r": "falha",
@@ -4337,6 +4579,10 @@
   "link:https://www.amazon.com.br/dp/B00NBB56EK": {
    "r": "gerado",
    "t": 1797467773
+  },
+  "link:https://www.amazon.com.br/dp/B071KGMFJF": {
+   "r": "gerado",
+   "t": 1797477014
   },
   "link:https://www.amazon.com.br/dp/B072MK7BN2": {
    "r": "duplicado",
@@ -4494,6 +4740,10 @@
    "r": "gerado",
    "t": 1797454091
   },
+  "link:https://www.amazon.com.br/dp/B0GWD5RHLL": {
+   "r": "gerado",
+   "t": 1797476796
+  },
   "link:https://www.amazon.com.br/dp/B0H5633NDK": {
    "r": "gerado",
    "t": 1797469579
@@ -4502,6 +4752,10 @@
    "r": "gerado",
    "t": 1797466123
   },
+  "link:https://www.amazon.com.br/dp/B0H8QNNSLX": {
+   "r": "gerado",
+   "t": 1797476942
+  },
   "link:https://www.amazon.com.br/dp/B0HCRDWF9C": {
    "r": "duplicado",
    "t": 1797460987
@@ -4509,6 +4763,10 @@
   "link:https://www.amazon.com.br/dp/B0HK29V5KB": {
    "r": "gerado",
    "t": 1797458096
+  },
+  "link:https://www.amazon.com.br/dp/B0HNW9H85F": {
+   "r": "gerado",
+   "t": 1797476868
   },
   "link:https://www.centauro.com.br/-mala-oxer-adulto-25l-981242.html": {
    "r": "falha",
@@ -4537,6 +4795,10 @@
   "link:https://www.mercadolivre.com.br/ar-condicionado-aiwa-high-inverter-9k-btus-frio-aws-ac-9f/p/MLB65261900": {
    "r": "falha",
    "t": 1797459678
+  },
+  "link:https://www.mercadolivre.com.br/ar-condicionado-split-midea-lite-invt-12000-btus-frio/p/MLB85384776": {
+   "r": "gerado",
+   "t": 1797476631
   },
   "link:https://www.mercadolivre.com.br/ar-condicionado-tcl-split-inverter-breezein-ai-9000-btus-frio/p/MLB75342806": {
    "r": "duplicado",
@@ -4589,6 +4851,10 @@
   "link:https://www.mercadolivre.com.br/camisa-social-slim-fit-premium-manga-curta/up/MLBU5055780091": {
    "r": "gerado",
    "t": 1797466642
+  },
+  "link:https://www.mercadolivre.com.br/celular-samsung-galaxy-a17-5g-com-ia-128gb-4gb-ram-cam-de-50mp-tela-de-67-nfc-ip54-preto/p/MLB63335606": {
+   "r": "gerado",
+   "t": 1797476103
   },
   "link:https://www.mercadolivre.com.br/cooktop-4-bocas-a-gas-electrolux-mesa-de-vidro-efficient-grade-de-aco-fosco-ke4gr-bivolt/p/MLB50661985": {
    "r": "duplicado",
@@ -4741,6 +5007,10 @@
   "link:https://www.mercadolivre.com.br/shampoo-wella-professionals-fusion-1l-reconstrucao-intensa-e-protecao-para-cabelos-danificados/p/MLB20790569": {
    "r": "gerado",
    "t": 1797454789
+  },
+  "link:https://www.mercadolivre.com.br/smartphone-samsung-galaxy-a36-5g-128gb-6gb-ram-camera-tripla-de-ate-50mp-selfie-de-12mp-ip67-super-amoled-67-nfc-recursos-ai-android-e-seguranca-snapdragon-preto/p/MLB65952157": {
+   "r": "gerado",
+   "t": 1797476179
   },
   "link:https://www.mercadolivre.com.br/smartwatch-samsung-galaxy-fit3-grafite-tela-amoled-16-bluetooth-monitor-cardiaco-bateria-longa-duracao-resistente-agua/p/MLB65673429": {
    "r": "gerado",
@@ -5634,6 +5904,10 @@
    "r": "pulado:repetido",
    "t": 1797473919
   },
+  "pincei:380886": {
+   "r": "gerado",
+   "t": 1797476027
+  },
   "pincei:380887": {
    "r": "pulado:repetido",
    "t": 1797474126
@@ -5649,6 +5923,34 @@
   "pincei:380890": {
    "r": "pulado:repetido",
    "t": 1797474522
+  },
+  "pincei:380891": {
+   "r": "gerado",
+   "t": 1797476103
+  },
+  "pincei:380892": {
+   "r": "gerado",
+   "t": 1797476179
+  },
+  "pincei:380893": {
+   "r": "pulado:repetido",
+   "t": 1797476204
+  },
+  "pincei:380894": {
+   "r": "pulado:repetido",
+   "t": 1797476228
+  },
+  "pincei:380895": {
+   "r": "pulado:repetido",
+   "t": 1797476253
+  },
+  "pincei:380896": {
+   "r": "gerado",
+   "t": 1797476631
+  },
+  "pincei:380897": {
+   "r": "gerado",
+   "t": 1797476705
   },
   "promosdaluh:338152": {
    "r": "falha",
@@ -6210,6 +6512,14 @@
    "r": "pulado:sem preco",
    "t": 1797458901
   },
+  "promotom:117717": {
+   "r": "pulado:sem preco",
+   "t": 1797476548
+  },
+  "promotom:117718": {
+   "r": "pulado:sem preco",
+   "t": 1797476548
+  },
   "teniscertocupons:67123": {
    "r": "pulado:atrasado na fila",
    "t": 1797458726
@@ -6240,7 +6550,7 @@
   "resumo": true,
   "trava": true
  },
- "link_destravar": "https://produto.mercadolivre.com.br/MLB-5396883034-calca-cargo-feminina-wide-leg-cintura-alta-jeans-stillger-_JM",
+ "link_destravar": "https://www.amazon.com.br/dp/B071KGMFJF",
  "perfil": {
   "faixas": [
    650,
@@ -9259,207 +9569,6 @@
   "t": 1797398441
  },
  "postados": [
-  {
-   "ids": [],
-   "p": 1732.0,
-   "t": 1797380931,
-   "w": [
-    "128gb",
-    "6gb",
-    "a11",
-    "android",
-    "core",
-    "galaxy",
-    "octa",
-    "ram",
-    "samsung",
-    "tab",
-    "tablet"
-   ]
-  },
-  {
-   "ids": [
-    "6311088207"
-   ],
-   "p": 79.99,
-   "t": 1797382184,
-   "w": [
-    "masculino",
-    "minimalista",
-    "pulso",
-    "relogio"
-   ]
-  },
-  {
-   "ids": [],
-   "p": 29.96,
-   "t": 1797382261,
-   "w": [
-    "alta",
-    "eletrico",
-    "frequencia",
-    "massageador",
-    "pistol"
-   ]
-  },
-  {
-   "ids": [
-    "B0HB6GK6CK"
-   ],
-   "p": 599.0,
-   "t": 1797382316,
-   "w": [
-    "gamer",
-    "monitor",
-    "ultragear"
-   ]
-  },
-  {
-   "ids": [
-    "17006479"
-   ],
-   "p": 137.5,
-   "t": 1797382607,
-   "w": [
-    "1100w",
-    "liquidificador",
-    "mondial",
-    "turbo"
-   ]
-  },
-  {
-   "ids": [
-    "53596781"
-   ],
-   "p": 250.48,
-   "t": 1797382727,
-   "w": [
-    "blush",
-    "lancome",
-    "rosa",
-    "subtil"
-   ]
-  },
-  {
-   "ids": [
-    "20338837"
-   ],
-   "p": 299.6,
-   "t": 1797382800,
-   "w": [
-    "acabamento",
-    "alta",
-    "base",
-    "bastao",
-    "bege",
-    "cobertura",
-    "facial",
-    "fosco",
-    "idole",
-    "lancome",
-    "stick",
-    "teint",
-    "ultra"
-   ]
-  },
-  {
-   "ids": [
-    "44674937"
-   ],
-   "p": 50.0,
-   "t": 1797382916,
-   "w": [
-    "antiolheiras",
-    "antioxidante",
-    "bastao",
-    "free",
-    "oil",
-    "sallve"
-   ]
-  },
-  {
-   "ids": [
-    "B0DTLKJZ3F"
-   ],
-   "p": 23.17,
-   "t": 1797382975,
-   "w": [
-    "300g",
-    "aha",
-    "alinhador",
-    "creme",
-    "elseve",
-    "liso",
-    "oreal",
-    "paris",
-    "queratina",
-    "sonhos",
-    "tratamento",
-    "vegetal"
-   ]
-  },
-  {
-   "ids": [
-    "4227285670"
-   ],
-   "p": 73.68,
-   "t": 1797383067,
-   "w": [
-    "camiseta",
-    "club",
-    "essentials",
-    "feminina",
-    "nike",
-    "sportswear"
-   ]
-  },
-  {
-   "ids": [
-    "B0CPYDJLH2"
-   ],
-   "p": 64.0,
-   "t": 1797383141,
-   "w": [
-    "30ml",
-    "absolut",
-    "beneficios",
-    "capilar",
-    "leave",
-    "multi",
-    "oleo",
-    "oreal",
-    "professionnel",
-    "repair",
-    "tratamento"
-   ]
-  },
-  {
-   "ids": [],
-   "p": 54.99,
-   "t": 1797383260,
-   "w": [
-    "chinelo",
-    "havaianas",
-    "slim",
-    "square"
-   ]
-  },
-  {
-   "ids": [
-    "5300354252"
-   ],
-   "p": 199.99,
-   "t": 1797383334,
-   "w": [
-    "ajustavel",
-    "alca",
-    "bolsa",
-    "colcci",
-    "feminina",
-    "marrom",
-    "ombro"
-   ]
-  },
   {
    "ids": [
     "B077BY5XQH"
@@ -15595,6 +15704,177 @@
     "stillger",
     "wide"
    ]
+  },
+  {
+   "ids": [
+    "5219595450"
+   ],
+   "p": 32.9,
+   "t": 1797475977,
+   "w": [
+    "camisas",
+    "camisetas",
+    "dry",
+    "fit",
+    "protecao",
+    "raglan",
+    "termica"
+   ]
+  },
+  {
+   "ids": [
+    "63335606"
+   ],
+   "p": 1034.1,
+   "t": 1797476052,
+   "w": [
+    "a17",
+    "celular",
+    "galaxy",
+    "samsung"
+   ]
+  },
+  {
+   "ids": [
+    "65952157"
+   ],
+   "p": 1367.91,
+   "t": 1797476128,
+   "w": [
+    "128gb",
+    "a36",
+    "galaxy",
+    "samsung",
+    "smartphone"
+   ]
+  },
+  {
+   "ids": [
+    "85384776"
+   ],
+   "p": 2079.99,
+   "t": 1797476578,
+   "w": [
+    "btus",
+    "condicionado",
+    "frio",
+    "invt",
+    "lite",
+    "midea",
+    "split"
+   ]
+  },
+  {
+   "ids": [
+    "5228870088"
+   ],
+   "p": 56.0,
+   "t": 1797476655,
+   "w": [
+    "algodao",
+    "basica",
+    "camiseta",
+    "lisa",
+    "masculina"
+   ]
+  },
+  {
+   "ids": [
+    "B0GWD5RHLL"
+   ],
+   "p": 134.0,
+   "t": 1797476748,
+   "w": [
+    "acrilico",
+    "alimentacao",
+    "botao",
+    "decoracao",
+    "desliga",
+    "escritorio",
+    "flor",
+    "led",
+    "liga",
+    "luminaria",
+    "luz",
+    "mesa",
+    "quarto",
+    "quente",
+    "tomada",
+    "transparente"
+   ]
+  },
+  {
+   "ids": [
+    "B0HNW9H85F"
+   ],
+   "p": 65.0,
+   "t": 1797476822,
+   "w": [
+    "air",
+    "caneta",
+    "inclinacao",
+    "ipad",
+    "magnetica",
+    "mini",
+    "palm",
+    "palma",
+    "pencil",
+    "pom",
+    "ponta",
+    "pontas",
+    "pro",
+    "recarga",
+    "rejection",
+    "rejeicao",
+    "stylus",
+    "type"
+   ]
+  },
+  {
+   "ids": [
+    "B0H8QNNSLX"
+   ],
+   "p": 62.0,
+   "t": 1797476894,
+   "w": [
+    "10x50g",
+    "brulee",
+    "campeoes",
+    "creme",
+    "franca",
+    "garganta",
+    "lata",
+    "mundo",
+    "pastilha",
+    "valda"
+   ]
+  },
+  {
+   "ids": [
+    "B071KGMFJF"
+   ],
+   "p": 179.0,
+   "t": 1797476967,
+   "w": [
+    "adaptil",
+    "alimentado",
+    "aliviar",
+    "ansiedade",
+    "caes",
+    "calmante",
+    "difusor",
+    "estresse",
+    "feromonio",
+    "latidos",
+    "mastigacao",
+    "medo",
+    "pelo",
+    "recarga",
+    "recomendado",
+    "separacao",
+    "thunderease",
+    "veterinario"
+   ]
   }
  ],
  "precos_avisados": {
@@ -15605,6 +15885,10 @@
   "w:0 260ml 3 avent coala mamadeira petala": [
    55.1,
    1797419410.4922128
+  ],
+  "w:000122 941 driving force g920 logitech one pc s serie volante xbox": [
+   1388.0,
+   1797477701.0482433
   ],
   "w:01kg 1 cremosa pasta": [
    42.0,
@@ -15633,10 +15917,6 @@
   "w:100 algodao baby bellacotton quadrado": [
    18.05,
    1797419410.4922128
-  ],
-  "w:100 arvore bola decoracao estrela natal": [
-   75.0,
-   1797388936.817035
   ],
   "w:100ml 6 ambiente difusor frasco glade maciez toque vareta": [
    14.15,
@@ -15873,10 +16153,6 @@
   "w:5 70g hidratante pom sabonete": [
    11.43,
    1797440809.9383032
-  ],
-  "w:500ml aco bebida fria garrafa inoxidavel preto quente termica": [
-   23.0,
-   1797388936.817035
   ],
   "w:500ml branco cha coala corpo diaria fragrancia hidrata limpa limpeza liquido maos perfuma sabonete": [
    11.33,
@@ -16122,10 +16398,6 @@
    49.25,
    1797458707.3397381
   ],
-  "🛍️ Garrafa Térmica 500ml Bebidas Quentes E Frias Cor Preto Portátil Isolamento De Aço Inox": [
-   23.0,
-   1797388936.817035
-  ],
   "🛍️ Geladeira/Refrigerador Brastemp Frost Free Duplex Inox 512L BRM62AK Bivolt": [
    3227.0,
    1797464622.4478486
@@ -16133,10 +16405,6 @@
   "🛍️ Kit 10 Potes Transparentes 500ml Bpa Free Microondas Freezer Preto": [
    20.99,
    1797444492.3855052
-  ],
-  "🛍️ Kit 100 Bolas + Estrela Pendentes P/ Decoração Árvore De Natal Bolinhas Dekasa Premium ": [
-   75.0,
-   1797388936.817035
   ],
   "🛍️ Kit 2 Camisa Polo Masculina Piquet Algodão Lisa Básica": [
    75.9,
@@ -16442,6 +16710,10 @@
    15.89,
    1797447689.6429932
   ],
+  "🛍️Volante Logitech G920 Driving Force para Xbox Series X|S, Xbox One e PC - 941-000122": [
+   1388.0,
+   1797477701.0482433
+  ],
   "🛍️WAP Aspirador Automotivo Portátil 12V, 420ML Sólido, Filto Hepa, cabo de 3,7m CAR 12V3": [
    63.0,
    1797460737.453014
@@ -16466,12 +16738,36 @@
  "resumo_dia": "2026-12-16",
  "retry": [
   {
-   "canal": "pincei",
-   "id": 380886,
+   "canal": "promosdaluh",
+   "id": 338403,
    "n": 1,
-   "quando": 1797474581.3752818,
-   "t": 1797474101.3752816,
-   "txt": "Camisetas Raglan Proteção Uv Térmica Camisas Dry Fit\n\n🔥 R$ 32,90\n\n🛍️ PEGAR PROMOÇÃO:\nhttps://pincei.co/e/9T3mDUzcgBU_m4\n\n⚫ Produtos Fitness em Promoção:\nhttps://join.pincei.co/fitness"
+   "quando": 1797477697.2730834,
+   "t": 1797477217.2730832,
+   "txt": "🚨 ALERTA CUPOM MERCADO LIVRE 🚨\n\nUse o cupom 🎟️SJLUME e garanta 20% OFF em compras acima de R$119, limite R$40!\n\n✅ Válido na seleção: https://promosdaluh.com/p/krr152/\n\n⚠️ A oferta pode acabar a qualquer momento!\n\n📍 GRUPOS COM VAGAS: https://promosdaluh.com/bio"
+  },
+  {
+   "canal": "pincei",
+   "id": 380898,
+   "n": 1,
+   "quando": 1797477865.5533593,
+   "t": 1797477385.553359,
+   "txt": "Smartphone Motorola Moto g06\n\n🔥 R$ 836,28\n\n👉 RESGATE O CUPOM DE R$90 OFF:\nhttps://pincei.co/e/hmgubDPswXb\n\n🛍️ PEGAR PROMOÇÃO:\nhttps://pincei.co/e/hsQQyf6zMNv_m4\n\n🔵 Grupo Pincei Tech:\nhttps://join.pincei.co/tech"
+  },
+  {
+   "canal": "pincei",
+   "id": 380899,
+   "n": 1,
+   "quando": 1797478022.152988,
+   "t": 1797477542.152988,
+   "txt": "Celular Samsung Galaxy A57 5G\n\n🔥 R$ 2.074,59\n\n👉 RESGATE O CUPOM DE R$90 OFF:\nhttps://pincei.co/e/0Jloej0hq2N\n\n🛍️ PEGAR PROMOÇÃO:\nhttps://pincei.co/e/gosff94WStB_m4\n\n🔵 Grupo Pincei Tech:\nhttps://join.pincei.co/tech"
+  },
+  {
+   "canal": "pechinchou",
+   "id": 246655,
+   "n": 1,
+   "quando": 1797478180.8947377,
+   "t": 1797477700.8947375,
+   "txt": "NATAL TÁ CHEGANDOOOO 🎄 Enorme, Quase 2 Metros 🎅\n\n•⁠  Árvore De Natal Pinheiro 180 Cm 1050 Galhos Zenx Medali 750 Galhos\n\n🔥 R$ 99,90 À vista\nAchado Mercado Livre 👇🏻\n🛒 https://pechin.co/163495"
   }
  ],
  "tentativas": {
@@ -16574,6 +16870,7 @@
   "pechinchou:246220": 2,
   "pechinchou:246389": 2,
   "pechinchou:246471": 2,
+  "pechinchou:246655": 1,
   "pincei:377797": 2,
   "pincei:377805": 2,
   "pincei:377816": 2,
@@ -16776,6 +17073,8 @@
   "pincei:380868": 2,
   "pincei:380869": 2,
   "pincei:380886": 1,
+  "pincei:380898": 1,
+  "pincei:380899": 1,
   "promosdaluh:334163": 2,
   "promosdaluh:334183": 1,
   "promosdaluh:334264": 2,
@@ -16828,6 +17127,7 @@
   "promosdaluh:338193": 1,
   "promosdaluh:338326": 2,
   "promosdaluh:338355": 2,
+  "promosdaluh:338403": 1,
   "promotom:117167": 2,
   "promotom:117328": 1,
   "promotom:117518": 2,
@@ -16839,7 +17139,7 @@
  },
  "tpl_ultimo": 2032135,
  "ult_aviso_awin": 1796785176.9496832,
- "ult_ciclo": 1797474553.17381,
+ "ult_ciclo": 1797477701.0601144,
  "ultimo_id": {
   "apromodaluh": 162087,
   "cadonly:babypromokids": 73421,
@@ -16847,30 +17147,30 @@
   "cadonly:camisasechuteirasofertas": 20871,
   "cadonly:ctofertaseletroetv": 24466,
   "cadonly:eletrodicasgb": 32271,
-  "cadonly:gatunopromos": 142741,
+  "cadonly:gatunopromos": 142752,
   "cadonly:gtofertas": 198520,
   "cadonly:homemcheiroso": 5995,
-  "cadonly:lapromotion": 123132,
+  "cadonly:lapromotion": 123138,
   "cadonly:mercaguiga": 24702,
-  "cadonly:nerdofertas": 160310,
+  "cadonly:nerdofertas": 160319,
   "cadonly:ofertasmachomoda": 6991,
   "cadonly:pobregram": 48067,
   "cadonly:promobrinquedo": 18168,
   "cadonly:promocaozinha": 74286,
   "cadonly:promocasinha": 144803,
   "cadonly:promodelivro": 33710,
-  "cadonly:promotop": 264117,
+  "cadonly:promotop": 264119,
   "cadonly:urubupromo": 45464,
   "cadonly:urubutenis": 2705,
-  "cadonly:xetdaspromocoes": 103063,
-  "fumotom": 59359,
+  "cadonly:xetdaspromocoes": 103066,
+  "fumotom": 59366,
   "iuriindica": 129076,
-  "juaocupons": 29191,
-  "pechinchou": 246654,
+  "juaocupons": 29193,
+  "pechinchou": 246655,
   "perfumepromo": 10709,
-  "pincei": 380890,
-  "promosdaluh": 338402,
-  "promotom": 117716,
+  "pincei": 380899,
+  "promosdaluh": 338403,
+  "promotom": 117718,
   "teniscertocupons": 67131,
   "teste": 1795214930
  }
