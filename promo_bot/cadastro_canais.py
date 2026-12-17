@@ -112,33 +112,121 @@ def _assinatura(txt):
     return "p:" + " ".join(sorted(palavras))
 
 
-def _preco(txt):
-    m = re.search(r"r\$\s*([\d.]+(?:,\d{2})?)", (txt or "").lower())
-    if not m:
-        return None
+def _valor(s):
     try:
-        return float(m.group(1).replace(".", "").replace(",", "."))
+        return float(s.replace(".", "").replace(",", "."))
     except ValueError:
         return None
 
 
+def _preco(txt):
+    """17/12: preco DA OFERTA. Antes pegava o 1o "R$" do texto, e em "De R$ 4.999 por R$ 2.501" ficava com o
+    preco riscado (4.999). Agora: o valor depois de "por"; sem "por", o menor R$ do post."""
+    t = (txt or "").lower()
+    m = re.search(r"\bpor\s*:?\s*r\$\s*([\d.]+(?:,\d{1,2})?)", t)
+    if m and _valor(m.group(1)):
+        return _valor(m.group(1))
+    vals = [v for v in (_valor(x) for x in re.findall(r"r\$\s*([\d.]+(?:,\d{1,2})?)", t)) if v and v >= 1]
+    return min(vals) if vals else None
+
+
+# ---------------------------------------------------------------------------------------------
+# 17/12: o "mesmo produto" passou a ser decidido por SEMELHANCA, nao por assinatura exata.
+# Caso real: TV Philco 60" do iuriindica (texto com o modelo "P60crb") e do xetdaspromocoes (texto
+# "60 POLEGADAS BAIXOU DE PRECO...", sem o modelo) geravam assinaturas diferentes e o cliente
+# recebia o aviso 2x no mesmo minuto. Agora compara as palavras do produto (tirando as de promocao),
+# respeitando medidas/modelos: Philco 60" != Philco 50"; 256gb != 512gb; P60crb != P50crb.
+# So avisa de novo se o preco cair o minimo da faixa (mesma tabela dos robos: ate R$100 20%,
+# ate R$500 15%, ate R$1.000 12%, ate R$5.000 10%, acima 5%).
+# ---------------------------------------------------------------------------------------------
+_PROMO = set(("cupom cupons use usar aplique aplicar selecione pix boleto cartao vista vendido loja oficial "
+              "ml meli mercado livre amazon shopee magalu magazine luiza aliexpress frete gratis gratuito "
+              "baixou preco precos menor historico oferta ofertas promo promocao promocoes grupo grupos canal "
+              "link aqui compre comprar corre corra achado achados off desconto descontos ate acima abaixo "
+              "parcelado parcelas sem juros vezes de por no na nos nas em com para pra e ou o a os as um uma "
+              "do da dos das ja so hoje agora valor valores reais rs app pagando pague prime full "
+              "resgate resgatar pegar pagina queda caiu minimo lancamento estoque ultimas unidades").split())
+_TAM = {"rn", "pp", "p", "m", "g", "gg", "xg", "xxg", "xgg"}        # tamanhos (fralda, roupa)
+_MEDIDA = re.compile(r"^\d+(?:[.,]\d+)?(?:gb|tb|mb|mah|ml|l|kg|g|w|v|hz|btus?|pol|cm|mm|m|k|pcs?|un)?$")
+
+
+def _tokens(txt):
+    import unicodedata
+    t = unicodedata.normalize("NFKD", (txt or "").lower()).encode("ascii", "ignore").decode()
+    t = re.sub(r"(?:https?://|www\.)\S+|\S+\.(?:com|br|la|me|co)\S*|@\w+", " ", t)
+    t = re.sub(r"r\$\s*[\d.,]+", " ", t)                 # precos nao entram na identidade do produto
+    t = re.sub(r"(\d+)\s*(\"|''|”|polegadas|pol)\b", r"\1pol", t)
+    return [w for w in re.findall(r"[a-z0-9]+", t) if (w not in _PROMO and len(w) >= 2) or w.isdigit() or w in _TAM]
+
+
+def _ident(txt):
+    """{"c": codigos de modelo, "m": medidas (60pol, 256gb, 4k...), "w": palavras do produto}"""
+    tk = _tokens(txt)
+    codigos = {w for w in tk if len(w) >= 5 and re.search(r"[a-z]", w) and re.search(r"\d", w) and not _MEDIDA.match(w)
+               and not re.match(r"^(hdr|ddr|ipx?|usb|wifi|bt|gen|pcie|lpddr)\d+$", w)}
+    medidas = set()
+    for w in tk:
+        if _MEDIDA.match(w):
+            medidas.add(w[:-3] if w.endswith("pol") else w)  # "60pol" e "60" sao a mesma medida
+        elif w in _TAM:
+            medidas.add("tam_" + w)                     # fralda G != fralda M
+    palavras = {w for w in tk if w not in codigos}
+    return {"c": sorted(codigos), "m": sorted(medidas), "w": sorted(palavras)}
+
+
+def mesmo_produto(a, b):
+    ca, cb = set(a.get("c") or []), set(b.get("c") or [])
+    if ca and cb:                                   # os dois trazem o modelo: decide pelo modelo
+        return bool(ca & cb)
+    wa, wb = set(a.get("w") or []), set(b.get("w") or [])
+    if len(wa) < 3 or len(wb) < 3:
+        return False
+    ma, mb = set(a.get("m") or []), set(b.get("m") or [])
+    so_a, so_b = {m for m in ma - mb if not m.isdigit()}, {m for m in mb - ma if not m.isdigit()}
+    if so_a and so_b:                               # medidas diferentes (256gb x 512gb, 4k x 8k)
+        return False
+    na, nb = {m for m in ma if m.isdigit()}, {m for m in mb if m.isdigit()}
+    if na and nb and not (na & nb):                 # 50 x 60 (polegadas, litros...)
+        return False
+    comum = len(wa & wb)
+    return comum / min(len(wa), len(wb)) >= 0.75 and comum >= 4
+
+
+def _queda_exigida(preco):
+    try:
+        from . import repetidos
+        return repetidos.desconto_exigido(preco)
+    except Exception:  # noqa
+        return 0.10
+
+
 def _so_novos(achados, txt, canal):
-    """Tira da lista quem ja foi avisado deste produto nas ultimas 24 h (a nao ser que o preco caiu 5%+)."""
+    """Tira da lista quem ja foi avisado deste produto (ou de um parecido) nas ultimas 24 h.
+    Excecao: o preco caiu o minimo da faixa (mudanca grande de valor) -> avisa de novo."""
     if not achados:
         return achados
     est = _EST_ATUAL.get("est")
-    reg = est.d.setdefault("cad_avisados", {}) if est is not None else _AVISADOS_MEM
-    agora, sig, preco = time.time(), _assinatura(txt), _preco(txt)
-    for k in [k for k, v in reg.items() if agora - v.get("t", 0) > JANELA_DUP_SEG]:
-        reg.pop(k, None)
+    reg = est.d.setdefault("cad_avisados2", {}) if est is not None else _AVISADOS_MEM
+    agora, ident, preco = time.time(), _ident(txt), _preco(txt)
+    for k in list(reg.keys()):                      # limpa o que passou de 24 h
+        reg[k] = [h for h in reg[k] if agora - h.get("t", 0) <= JANELA_DUP_SEG][-300:]
+        if not reg[k]:
+            reg.pop(k, None)
     novos = []
     for a in achados:
-        k = "%s|%s" % (a.get("id") or a.get("whatsapp") or a.get("nome"), sig)
-        ant = reg.get(k)
-        if ant and not (preco and ant.get("p") and preco <= ant["p"] * 0.95):
-            _log_fundo("  cadastro %s ja avisado deste produto (%s) - nao repito (%s)" % (a.get("nome"), sig[:40], canal))
-            continue
-        reg[k] = {"t": agora, "p": preco}
+        k = str(a.get("id") or a.get("whatsapp") or a.get("nome"))
+        hist = reg.setdefault(k, [])
+        ant = next((h for h in reversed(hist) if mesmo_produto(ident, h)), None)
+        if ant:
+            p_ant = ant.get("p")
+            if preco and p_ant and preco <= p_ant * (1 - _queda_exigida(preco)) + 0.005:
+                _log_fundo("  cadastro %s: mesmo produto, mas preco caiu de R$ %s p/ R$ %s - aviso de novo (%s)"
+                           % (a.get("nome"), p_ant, preco, canal))
+            else:
+                _log_fundo("  cadastro %s ja avisado deste produto (antes R$ %s, agora R$ %s) - nao repito (%s)"
+                           % (a.get("nome"), p_ant, preco, canal))
+                continue
+        hist.append(dict(ident, t=agora, p=preco))
         novos.append(a)
     return novos
 
