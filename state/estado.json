@@ -1422,7 +1422,7 @@
   ]
  },
  "cmd_ultimo": 2298869,
- "contagem_dia": 354,
+ "contagem_dia": 4,
  "cupom_min": {
   "0HMELI": {
    "min": 99.0,
@@ -1753,6 +1753,12 @@
    "t": 1797781906.9055066,
    "tipo": "percent",
    "valor": 25.0
+  },
+  "MELIF8": {
+   "min": 119.0,
+   "t": 1797822091.2758038,
+   "tipo": "percent",
+   "valor": 20.0
   },
   "MELIGARANTEHOJE": {
    "min": 199.0,
@@ -2107,7 +2113,7 @@
    54183
   ]
  },
- "dia": "2026-12-20",
+ "dia": "2026-12-21",
  "dicas_criadas": {
   "gtofertas:198131": {
    "ok": true,
@@ -3545,6 +3551,10 @@
    "r": "cad_verificado",
    "t": 1797821125
   },
+  "cad:gatunopromos:143673": {
+   "r": "cad_verificado",
+   "t": 1797822338
+  },
   "cad:gtofertas:199237": {
    "r": "cad_verificado",
    "t": 1797796320
@@ -4592,6 +4602,30 @@
   "cad:pincei:382156": {
    "r": "cad_verificado",
    "t": 1797821125
+  },
+  "cad:pincei:382157": {
+   "r": "cad_verificado",
+   "t": 1797822338
+  },
+  "cad:pincei:382158": {
+   "r": "cad_verificado",
+   "t": 1797822338
+  },
+  "cad:pincei:382159": {
+   "r": "cad_verificado",
+   "t": 1797822338
+  },
+  "cad:pincei:382160": {
+   "r": "cad_verificado",
+   "t": 1797822338
+  },
+  "cad:pincei:382161": {
+   "r": "cad_verificado",
+   "t": 1797822338
+  },
+  "cad:pincei:382162": {
+   "r": "cad_verificado",
+   "t": 1797822338
   },
   "cad:pobregram:48301": {
    "r": "cad_verificado",
@@ -6397,6 +6431,10 @@
    "r": "duplicado",
    "t": 1797808723
   },
+  "link:https://www.amazon.com.br/dp/B0D6NLHV8N": {
+   "r": "gerado",
+   "t": 1797821967
+  },
   "link:https://www.amazon.com.br/dp/B0F164PG9V": {
    "r": "gerado",
    "t": 1797793702
@@ -6408,6 +6446,10 @@
   "link:https://www.amazon.com.br/dp/B0F8JDZ4Z9": {
    "r": "gerado",
    "t": 1797810193
+  },
+  "link:https://www.amazon.com.br/dp/B0FG1QYL12": {
+   "r": "gerado",
+   "t": 1797822047
   },
   "link:https://www.amazon.com.br/dp/B0FJBHMQL8": {
    "r": "falha",
@@ -6609,6 +6651,14 @@
    "r": "gerado",
    "t": 1797802261
   },
+  "link:https://www.mercadolivre.com.br/perfume-arabe-armaf-club-de-nuit-sillage-edp-105ml-masculino/up/MLBU4268048981": {
+   "r": "gerado",
+   "t": 1797822313
+  },
+  "link:https://www.mercadolivre.com.br/perfume-arabe-fakhar-platin-masculino-100ml-com-nf/p/MLB75494987": {
+   "r": "gerado",
+   "t": 1797822236
+  },
   "link:https://www.mercadolivre.com.br/perfume-arabe-mawwal-malek-100ml-eau-de-parfum-unissex/p/MLB54537557": {
    "r": "gerado",
    "t": 1797806012
@@ -6744,6 +6794,10 @@
   "link:https://www.netshoes.com.br/p/tenis-nike-revolution-8-masculino-SGL-0036-026?af_sub1=43984&af_channel=Affiliates&af_media_type=web&af_adset_id=43984&af_sub_siteID=ahpmn6xeOx8-0x4K72PiUbPI6oZeSZ3yTg&af_click_lookback=7d&is_retargeting=true&ranU1=glendapincei-20": {
    "r": "gerado",
    "t": 1797797646
+  },
+  "link:https://www.nike.com.br/bolsa-transversal-nike-heritage-unissex-006290.html?af_channel=690943": {
+   "r": "gerado",
+   "t": 1797822133
   },
   "link:https://www.nike.com.br/tenis-nike-flex-experience-run-12-masculino-028349.html": {
    "r": "gerado",
@@ -7401,6 +7455,30 @@
    "r": "pulado:sem preco",
    "t": 1797821125
   },
+  "pincei:382157": {
+   "r": "gerado",
+   "t": 1797821967
+  },
+  "pincei:382158": {
+   "r": "gerado",
+   "t": 1797822047
+  },
+  "pincei:382159": {
+   "r": "gerado",
+   "t": 1797822133
+  },
+  "pincei:382160": {
+   "r": "gerado",
+   "t": 1797822236
+  },
+  "pincei:382161": {
+   "r": "gerado",
+   "t": 1797822313
+  },
+  "pincei:382162": {
+   "r": "pulado:sem preco",
+   "t": 1797822338
+  },
   "promosdaluh:340143": {
    "r": "pulado:repetido",
    "t": 1797793711
@@ -8043,7 +8121,7 @@
   "resumo": true,
   "trava": true
  },
- "link_destravar": "https://www.amazon.com.br/dp/B0HNBQGPHC",
+ "link_destravar": "https://www.mercadolivre.com.br/perfume-arabe-armaf-club-de-nuit-sillage-edp-105ml-masculino/up/MLBU4268048981",
  "perfil": {
   "faixas": [
    734,
@@ -11062,262 +11140,6 @@
   "t": 1797746548
  },
  "postados": [
-  {
-   "ids": [
-    "2060481100"
-   ],
-   "p": 226.0,
-   "t": 1797724579,
-   "w": [
-    "100ml",
-    "150ml",
-    "250ml",
-    "enrich",
-    "light",
-    "masc",
-    "nutri",
-    "oleo",
-    "wella"
-   ]
-  },
-  {
-   "ids": [
-    "70530212"
-   ],
-   "p": 234.0,
-   "t": 1797725182,
-   "w": [
-    "mascara",
-    "penetraitt",
-    "professional",
-    "sebastian",
-    "shampoo"
-   ]
-  },
-  {
-   "ids": [
-    "B0CMQW497D"
-   ],
-   "p": 129.9,
-   "t": 1797725262,
-   "w": [
-    "900g",
-    "max",
-    "pacoca",
-    "peanut",
-    "titanium",
-    "whey"
-   ]
-  },
-  {
-   "ids": [
-    "B0DSJYW1HW"
-   ],
-   "p": 79.99,
-   "t": 1797726362,
-   "w": [
-    "400ml",
-    "acne",
-    "clinical",
-    "dermopure",
-    "desobstrui",
-    "eucerin",
-    "gel",
-    "gentil",
-    "limpeza",
-    "oleosidade",
-    "reducao"
-   ]
-  },
-  {
-   "ids": [
-    "27556251"
-   ],
-   "p": 364.0,
-   "t": 1797726452,
-   "w": [
-    "250ml",
-    "300ml",
-    "detox",
-    "loreal",
-    "mascara",
-    "metal",
-    "shampoo"
-   ]
-  },
-  {
-   "ids": [
-    "B0H2JD6J6J"
-   ],
-   "p": 297.5,
-   "t": 1797726578,
-   "w": [
-    "fox",
-    "nintendo",
-    "star",
-    "switch"
-   ]
-  },
-  {
-   "ids": [
-    "B08CJN68B7"
-   ],
-   "p": 37.9,
-   "t": 1797726631,
-   "w": [
-    "300g",
-    "australia",
-    "caju",
-    "castanha",
-    "coco",
-    "gluten",
-    "granola",
-    "lascas",
-    "pedacos"
-   ]
-  },
-  {
-   "ids": [
-    "B014KEE9LC"
-   ],
-   "p": 83.56,
-   "t": 1797726681,
-   "w": [
-    "bebes",
-    "brinquedo",
-    "fisher",
-    "meses",
-    "price",
-    "xilofone"
-   ]
-  },
-  {
-   "ids": [
-    "B0GSSCTZ94"
-   ],
-   "p": 76.62,
-   "t": 1797726892,
-   "w": [
-    "10g",
-    "40g",
-    "avela",
-    "bold",
-    "proteico",
-    "proteina",
-    "snack",
-    "wafer"
-   ]
-  },
-  {
-   "ids": [
-    "B0G94H9J84"
-   ],
-   "p": 15.1,
-   "t": 1797726942,
-   "w": [
-    "180g",
-    "chocolate",
-    "minis",
-    "snickers",
-    "variedades"
-   ]
-  },
-  {
-   "ids": [
-    "B0FQWS94GM"
-   ],
-   "p": 15.99,
-   "t": 1797726995,
-   "w": [
-    "132g",
-    "chocolate",
-    "leite"
-   ]
-  },
-  {
-   "ids": [
-    "B082481SDH"
-   ],
-   "p": 149.99,
-   "t": 1797727064,
-   "w": [
-    "cafe",
-    "capsulas",
-    "nespresso",
-    "variados"
-   ]
-  },
-  {
-   "ids": [
-    "B0FT8QWL5Q"
-   ],
-   "p": 179.0,
-   "t": 1797727114,
-   "w": [
-    "380g",
-    "army",
-    "caffeine",
-    "economico",
-    "lajotinha",
-    "supercoffee"
-   ]
-  },
-  {
-   "ids": [
-    "B0FPMRW493"
-   ],
-   "p": 65.99,
-   "t": 1797727166,
-   "w": [
-    "40ml",
-    "antissinais",
-    "combate",
-    "diario",
-    "fluido",
-    "fps",
-    "maquiagem",
-    "nivea",
-    "pre",
-    "q10",
-    "reduz",
-    "rugas",
-    "seco",
-    "toque"
-   ]
-  },
-  {
-   "ids": [
-    "B0FDDVJSLT"
-   ],
-   "p": 13.9,
-   "t": 1797727830,
-   "w": [
-    "150ml",
-    "72h",
-    "aerossol",
-    "antitranspirante",
-    "control",
-    "derma",
-    "desodorante",
-    "nivea",
-    "protecao",
-    "uniformiza"
-   ]
-  },
-  {
-   "ids": [
-    "38662854"
-   ],
-   "p": 68.0,
-   "t": 1797727924,
-   "w": [
-    "brae",
-    "condicionador",
-    "nutrition",
-    "shampoo",
-    "stages"
-   ]
-  },
   {
    "ids": [
     "3230527591"
@@ -17465,6 +17287,84 @@
     "som",
     "usb"
    ]
+  },
+  {
+   "ids": [
+    "B0D6NLHV8N"
+   ],
+   "p": 138.51,
+   "t": 1797821893,
+   "w": [
+    "100m2",
+    "fio",
+    "fone",
+    "gamer",
+    "jbl",
+    "microfone",
+    "ouvido",
+    "quantum",
+    "removivel"
+   ]
+  },
+  {
+   "ids": [
+    "B0FG1QYL12"
+   ],
+   "p": 24.2,
+   "t": 1797821973,
+   "w": [
+    "600ml",
+    "aminoacido",
+    "dove",
+    "pump",
+    "reconstrucao",
+    "shampoo"
+   ]
+  },
+  {
+   "ids": [],
+   "p": 95.99,
+   "t": 1797822051,
+   "w": [
+    "bolsa",
+    "heritage",
+    "nike",
+    "transversal",
+    "unissex"
+   ]
+  },
+  {
+   "ids": [
+    "75494987"
+   ],
+   "p": 179.0,
+   "t": 1797822159,
+   "w": [
+    "100ml",
+    "arabe",
+    "fakhar",
+    "masculino",
+    "perfume",
+    "platin"
+   ]
+  },
+  {
+   "ids": [
+    "4268048981"
+   ],
+   "p": 279.14,
+   "t": 1797822262,
+   "w": [
+    "105ml",
+    "arabe",
+    "armaf",
+    "club",
+    "edp",
+    "masculino",
+    "nuit",
+    "perfume",
+    "sillage"
+   ]
   }
  ],
  "precos_avisados": {
@@ -18202,8 +18102,8 @@
   {
    "canal": "pincei",
    "id": 382152,
-   "n": 1,
-   "quando": 1797821144.8809495,
+   "n": 2,
+   "quando": 1797822366.7202888,
    "t": 1797820664.8809493,
    "txt": "SMART TV NEO VIZZION 65'' UHD 4K GOOGLE TV\n\n🔥 R$ 2.649,55 VIA PIX\n\n🛍️ PEGAR PROMOÇÃO:\nhttps://pincei.co/e/guZTBnrv6g4_m4\n\n🔵 Grupo Pincei Tech:\nhttps://join.pincei.co/tech"
   }
@@ -18330,7 +18230,7 @@
   "pincei:382118": 2,
   "pincei:382132": 2,
   "pincei:382140": 2,
-  "pincei:382152": 1,
+  "pincei:382152": 2,
   "promosdaluh:338636": 2,
   "promosdaluh:338644": 2,
   "promosdaluh:338777": 2,
@@ -18365,7 +18265,7 @@
  },
  "tpl_ultimo": 2032135,
  "ult_aviso_awin": 1796785176.9496832,
- "ult_ciclo": 1797821125.567725,
+ "ult_ciclo": 1797822338.405128,
  "ultimo_id": {
   "apromodaluh": 162662,
   "cadonly:babypromokids": 73646,
@@ -18373,7 +18273,7 @@
   "cadonly:camisasechuteirasofertas": 20973,
   "cadonly:ctofertaseletroetv": 24500,
   "cadonly:eletrodicasgb": 32726,
-  "cadonly:gatunopromos": 143672,
+  "cadonly:gatunopromos": 143673,
   "cadonly:gtofertas": 199247,
   "cadonly:homemcheiroso": 6010,
   "cadonly:lapromotion": 123370,
@@ -18394,7 +18294,7 @@
   "juaocupons": 29278,
   "pechinchou": 247350,
   "perfumepromo": 10797,
-  "pincei": 382156,
+  "pincei": 382162,
   "promosdaluh": 340284,
   "promotom": 117750,
   "teniscertocupons": 67207,
