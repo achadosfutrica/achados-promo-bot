@@ -23,19 +23,19 @@ def _asin(link):
 
 
 def preco_html(html):
-    """Preço à vista da página (0 se não achar)."""
+    """Preço à vista (Pix) da página (0 se não achar). É o preço em destaque (priceToPay);
+    o parcelado ("Total R$ ... sem juros") e as parcelas ("12x de R$ ...") são ignorados."""
     h = html or ""
-    # 1) quadro "À vista - com desconto R$ 3.079,66"
-    m = re.search(r"[ÀA]\s*vista(?:(?!Parcelado).){0,400}?" + _PRECO, h, re.S | re.I)
-    if m:
-        return _f(m.group(1), m.group(2))
-    # 2) preço principal (priceToPay / corePrice): o que a página mostra em destaque
-    for ancora in ("priceToPay", "apex-pricetopay", "corePriceDisplay_desktop", "corePrice_feature_div", "apex_desktop"):
+    for ancora in ("priceToPay", "apex-pricetopay", "corePriceDisplay_desktop", "corePrice_feature_div"):
         i = h.find(ancora)
         if i >= 0:
             m = re.search(r'a-offscreen">\s*' + _PRECO, h[i:i + 4000])
             if m:
                 return _f(m.group(1), m.group(2))
+    # quadro "À vista - com desconto R$ 3.079,66" (sem pegar parcela "x de R$")
+    m = re.search(r"vista\s*(?:<[^>]*>\s*|-\s*)*com\s+desconto(?:(?!\d+\s*x\s+de)[^R]|R(?!\$)){0,300}?" + _PRECO, h, re.S | re.I)
+    if m:
+        return _f(m.group(1), m.group(2))
     return 0.0
 
 
@@ -110,6 +110,3 @@ if __name__ == "__main__":
             print("  diag: erro", repr(e)[:200])
         h = _html_navegador(_asin(a))
         print("  navegador: tam", len(h), "captcha", "captcha" in h.lower(), "priceToPay", "priceToPay" in h, "preco", preco_html(h))
-        for pat in (r"vista", r"priceToPay", r"corePriceDisplay_desktop", r"Parcelado", r"3\.079", r"3\.623"):
-            for m in list(re.finditer(pat, h, re.I))[:3]:
-                print("  [%s] %d:" % (pat, m.start()), re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " | ", h[max(0, m.start() - 150):m.start() + 500]))[:330])
