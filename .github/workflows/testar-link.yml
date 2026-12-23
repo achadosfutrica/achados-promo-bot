@@ -20,3 +20,6 @@ jobs:
       - env:
           LINKS: ${{ github.event.inputs.links }}
         run: python -m promo_bot.lojas_extra $LINKS
+      - env:
+          LINKS: ${{ github.event.inputs.links }}
+        run: python -m promo_bot.amazon_pix $LINKS

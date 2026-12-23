@@ -382,15 +382,13 @@ class Driver:
 
     @staticmethod
     def _trava_valor(base, preco_txt, loja=None):
-        """base = (atual, antigo) lido ANTES de aplicar cupom. Cancela se o preco do post nao bater com a loja.
-        23/12: na Amazon o preco valido e o do Pix. O Divulgador le o preco do cartao, e o Pix da Amazon
-        chega a 15% abaixo (ex.: cartao R$ 3.623,13 x Pix R$ 3.079,66). Por isso, so na Amazon, o piso e 80%."""
+        """base = (atual, antigo) lido ANTES de aplicar cupom. Cancela se o preco do post nao bater com a loja."""
         try:
             ours = T._para_float(*re.match(r"\s*([0-9.]+)(?:,([0-9]{1,2}))?", preco_txt.replace(".", "")).groups())
         except Exception:  # noqa
             return
         atual, antigo = base
-        piso = 0.80 if (loja or "") == "amazon" else 0.85
+        piso = 0.85
         if atual and ours:
             if ours < atual * piso or ours > atual * 1.05:
                 raise Falha("VALOR NAO BATE: post R$ %s x loja R$ %s (lido antes do cupom) - nao gerei" % (preco_txt, ("%.2f" % atual).replace(".", ",")))
@@ -489,6 +487,18 @@ class Driver:
                     time.sleep(8 * _tent)
 
             base_loja = self._ler_loja(tela)      # preco REAL da loja, lido ANTES do cupom
+            if (loja or "") == "amazon" and self.cfg.get("amazon_preco_pix", True):
+                # 23/12: o Divulgador le o preco PARCELADO da Amazon; o que vale e o a vista (Pix), lido na pagina
+                try:
+                    from . import amazon_pix
+                    pix = amazon_pix.preco_pix(link)
+                except Exception:  # noqa
+                    pix = 0.0
+                if pix:
+                    self.log("  amazon: preco a vista (Pix) na pagina = %.2f (Divulgador leu %s)" % (pix, base_loja[0]))
+                    base_loja = (pix, base_loja[1])
+                else:
+                    self.log("  amazon: nao consegui ler o preco a vista na pagina; vale o que o Divulgador leu")
             self.log("  loja (antes do cupom): atual=%s antigo=%s | post=%s" % (base_loja[0], base_loja[1], preco_txt))
 
             # 1) CUPOM PRIMEIRO (ele recalcula desconto sozinho)
