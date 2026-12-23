@@ -110,5 +110,6 @@ if __name__ == "__main__":
             print("  diag: erro", repr(e)[:200])
         h = _html_navegador(_asin(a))
         print("  navegador: tam", len(h), "captcha", "captcha" in h.lower(), "priceToPay", "priceToPay" in h, "preco", preco_html(h))
-        for m in list(re.finditer(r"[ÀA]\s*vista", h))[:2]:
-            print("  trecho:", re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h[m.start():m.start() + 600]))[:200])
+        for pat in (r"vista", r"priceToPay", r"corePriceDisplay_desktop", r"Parcelado", r"3\.079", r"3\.623"):
+            for m in list(re.finditer(pat, h, re.I))[:3]:
+                print("  [%s] %d:" % (pat, m.start()), re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " | ", h[max(0, m.start() - 150):m.start() + 500]))[:330])
