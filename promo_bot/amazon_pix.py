@@ -26,12 +26,11 @@ def preco_html(html):
     """Preço à vista (Pix) da página (0 se não achar). É o preço em destaque (priceToPay);
     o parcelado ("Total R$ ... sem juros") e as parcelas ("12x de R$ ...") são ignorados."""
     h = html or ""
-    for ancora in ("priceToPay", "apex-pricetopay", "corePriceDisplay_desktop", "corePrice_feature_div"):
-        i = h.find(ancora)
-        if i >= 0:
-            m = re.search(r'a-offscreen">\s*' + _PRECO, h[i:i + 4000])
-            if m:
-                return _f(m.group(1), m.group(2))
+    # o elemento de classe "priceToPay" (ou apex-pricetopay-value) traz o preco a pagar logo dentro dele
+    for m0 in re.finditer(r'class="[^"]*(?:priceToPay|apex-pricetopay-value)[^"]*"', h):
+        m = re.search(r'a-offscreen">\s*' + _PRECO, h[m0.end():m0.end() + 600])
+        if m:
+            return _f(m.group(1), m.group(2))
     # quadro "À vista - com desconto R$ 3.079,66" (sem pegar parcela "x de R$")
     m = re.search(r"vista\s*(?:<[^>]*>\s*|-\s*)*com\s+desconto(?:(?!\d+\s*x\s+de)[^R]|R(?!\$)){0,300}?" + _PRECO, h, re.S | re.I)
     if m:
