@@ -409,6 +409,29 @@
      "split",
      "wi"
     ]
+   },
+   {
+    "c": [
+     "12fc1nbp"
+    ],
+    "m": [
+     "110v",
+     "12000"
+    ],
+    "p": 1661.88,
+    "t": 1797988749.6063123,
+    "w": [
+     "110v",
+     "12000",
+     "ar",
+     "btus",
+     "condicionado",
+     "frio",
+     "haier",
+     "hmpf",
+     "portatil",
+     "r32"
+    ]
    }
   ],
   "427eb0bd": [
@@ -1823,7 +1846,7 @@
   ]
  },
  "cmd_ultimo": 2316963,
- "contagem_dia": 348,
+ "contagem_dia": 349,
  "cupom_min": {
   "100OFFPRAVOCE": {
    "min": 1000.0,
@@ -3560,6 +3583,22 @@
    "r": "cad_verificado",
    "t": 1797988167
   },
+  "cad:gatunopromos:144145": {
+   "r": "cad_verificado",
+   "t": 1797988742
+  },
+  "cad:gatunopromos:144146": {
+   "r": "cad_verificado",
+   "t": 1797989458
+  },
+  "cad:gatunopromos:144147": {
+   "r": "cad_verificado",
+   "t": 1797989458
+  },
+  "cad:gatunopromos:144148": {
+   "r": "cad_verificado",
+   "t": 1797989980
+  },
   "cad:gtofertas:199664": {
    "r": "cad_verificado",
    "t": 1797971708
@@ -4223,6 +4262,26 @@
   "cad:pechinchou:247830": {
    "r": "cad_verificado",
    "t": 1797988167
+  },
+  "cad:pechinchou:247831": {
+   "r": "cad_verificado",
+   "t": 1797989458
+  },
+  "cad:pechinchou:247832": {
+   "r": "cad_verificado",
+   "t": 1797989980
+  },
+  "cad:pechinchou:247833": {
+   "r": "cad_verificado",
+   "t": 1797989980
+  },
+  "cad:pechinchou:247834": {
+   "r": "cad_verificado",
+   "t": 1797989980
+  },
+  "cad:pechinchou:247835": {
+   "r": "cad_verificado",
+   "t": 1797989980
   },
   "cad:perfumepromo:10844": {
    "r": "cad_verificado",
@@ -5400,6 +5459,10 @@
    "r": "cad_verificado",
    "t": 1797983408
   },
+  "cad:promotop:264363": {
+   "r": "cad_verificado",
+   "t": 1797988742
+  },
   "cad:teniscertocupons:67253": {
    "r": "cad_verificado",
    "t": 1797971708
@@ -5631,6 +5694,14 @@
   "cad:urubupromo:45885": {
    "r": "cad_verificado",
    "t": 1797988167
+  },
+  "cad:urubupromo:45886": {
+   "r": "cad_verificado",
+   "t": 1797989980
+  },
+  "cad:urubupromo:45887": {
+   "r": "cad_verificado",
+   "t": 1797989980
   },
   "cad:xetdaspromocoes:104518": {
    "r": "cad_verificado",
@@ -5963,6 +6034,22 @@
   "cad:xetdaspromocoes:104600": {
    "r": "cad_verificado",
    "t": 1797985710
+  },
+  "cad:xetdaspromocoes:104601": {
+   "r": "cad_verificado",
+   "t": 1797989458
+  },
+  "cad:xetdaspromocoes:104602": {
+   "r": "cad_verificado",
+   "t": 1797989458
+  },
+  "cad:xetdaspromocoes:104603": {
+   "r": "cad_verificado",
+   "t": 1797989980
+  },
+  "cad:xetdaspromocoes:104604": {
+   "r": "cad_verificado",
+   "t": 1797989980
   },
   "fumotom:59654": {
    "r": "pulado:atrasado na fila",
@@ -6343,6 +6430,10 @@
   "link:https://www.amazon.com.br/dp/B07H8N7ZCW": {
    "r": "duplicado",
    "t": 1797976575
+  },
+  "link:https://www.amazon.com.br/dp/B07HHSYDH5": {
+   "r": "gerado",
+   "t": 1797989433
   },
   "link:https://www.amazon.com.br/dp/B0918CJCW8": {
    "r": "gerado",
@@ -6963,6 +7054,26 @@
   "pechinchou:247830": {
    "r": "pulado:loja desconhecida",
    "t": 1797988166
+  },
+  "pechinchou:247831": {
+   "r": "gerado",
+   "t": 1797989433
+  },
+  "pechinchou:247832": {
+   "r": "pulado:repetido",
+   "t": 1797989980
+  },
+  "pechinchou:247833": {
+   "r": "pulado:loja desconhecida",
+   "t": 1797989973
+  },
+  "pechinchou:247834": {
+   "r": "pulado:repetido",
+   "t": 1797989980
+  },
+  "pechinchou:247835": {
+   "r": "pulado:repetido",
+   "t": 1797989980
   },
   "perfumepromo:10844": {
    "r": "gerado",
@@ -7978,7 +8089,7 @@
   "resumo": true,
   "trava": true
  },
- "link_destravar": "https://www.amazon.com.br/dp/B07CVYFVKN",
+ "link_destravar": "https://www.amazon.com.br/dp/B07HHSYDH5",
  "perfil": {
   "faixas": [
    715,
@@ -10997,430 +11108,6 @@
   "t": 1797922344
  },
  "postados": [
-  {
-   "ids": [],
-   "p": 199.0,
-   "t": 1797892604,
-   "w": [
-    "10ml",
-    "butter",
-    "dior",
-    "glazed",
-    "gloss",
-    "glow",
-    "labial",
-    "lip",
-    "pink"
-   ]
-  },
-  {
-   "ids": [
-    "B074LTNDPQ"
-   ],
-   "p": 19.85,
-   "t": 1797892658,
-   "w": [
-    "cabelos",
-    "cosmetics",
-    "danificados",
-    "foi",
-    "hidratante",
-    "lola",
-    "morte",
-    "secos",
-    "shampoo",
-    "subita"
-   ]
-  },
-  {
-   "ids": [
-    "B0FZXSNZB8"
-   ],
-   "p": 44.0,
-   "t": 1797892711,
-   "w": [
-    "250g",
-    "arabica",
-    "cafe",
-    "caramelo",
-    "chocolate",
-    "coffee",
-    "especial",
-    "media",
-    "moido",
-    "torra",
-    "trio"
-   ]
-  },
-  {
-   "ids": [],
-   "p": 250.0,
-   "t": 1797892761,
-   "w": [
-    "240ml",
-    "absolu",
-    "cream",
-    "frizz",
-    "glaze",
-    "gloss",
-    "kerastase",
-    "leave"
-   ]
-  },
-  {
-   "ids": [],
-   "p": 489.0,
-   "t": 1797892822,
-   "w": [
-    "50ml",
-    "bad",
-    "boy",
-    "carolina",
-    "edp",
-    "extreme",
-    "herrera"
-   ]
-  },
-  {
-   "ids": [],
-   "p": 56.91,
-   "t": 1797892877,
-   "w": [
-    "260ml",
-    "brae",
-    "leave",
-    "nutrition",
-    "stages"
-   ]
-  },
-  {
-   "ids": [],
-   "p": 74.9,
-   "t": 1797893093,
-   "w": [
-    "comprimidos",
-    "creapure",
-    "creatina",
-    "growth",
-    "supplements"
-   ]
-  },
-  {
-   "ids": [
-    "B09QLZZQ5M"
-   ],
-   "p": 121.71,
-   "t": 1797893148,
-   "w": [
-    "200ml",
-    "antioxidante",
-    "corporal",
-    "fps",
-    "hydrolotion",
-    "isdin",
-    "protetor",
-    "solar"
-   ]
-  },
-  {
-   "ids": [],
-   "p": 144.42,
-   "t": 1797893284,
-   "w": [
-    "deo",
-    "elixir",
-    "luna",
-    "natura",
-    "parfum",
-    "presente"
-   ]
-  },
-  {
-   "ids": [],
-   "p": 142.0,
-   "t": 1797893731,
-   "w": [
-    "100ml",
-    "ameerat",
-    "arab",
-    "arabe",
-    "asdaaf",
-    "edp",
-    "lattafa",
-    "perfume"
-   ]
-  },
-  {
-   "ids": [
-    "68580606"
-   ],
-   "p": 77.7,
-   "t": 1797894224,
-   "w": [
-    "ban",
-    "classic",
-    "justin",
-    "oculos",
-    "ray",
-    "rb4165",
-    "sol"
-   ]
-  },
-  {
-   "ids": [
-    "4219743816"
-   ],
-   "p": 322.63,
-   "t": 1797894301,
-   "w": [
-    "aurafit",
-    "g12",
-    "gps",
-    "smartwatch"
-   ]
-  },
-  {
-   "ids": [
-    "B095YZPJTR"
-   ],
-   "p": 96.71,
-   "t": 1797894359,
-   "w": [
-    "2day",
-    "cafeteira",
-    "inox",
-    "oster"
-   ]
-  },
-  {
-   "ids": [
-    "4693633257"
-   ],
-   "p": 51.99,
-   "t": 1797894537,
-   "w": [
-    "academia",
-    "camiseta",
-    "confortavel",
-    "dry",
-    "fit",
-    "masculina"
-   ]
-  },
-  {
-   "ids": [],
-   "p": 147.99,
-   "t": 1797894590,
-   "w": [
-    "antonio",
-    "banderas",
-    "her",
-    "mulheres",
-    "parfum",
-    "secret",
-    "temptation"
-   ]
-  },
-  {
-   "ids": [],
-   "p": 442.0,
-   "t": 1797894700,
-   "w": [
-    "cafeteira",
-    "capsulas",
-    "chumbo",
-    "cinza",
-    "dolce",
-    "gusto",
-    "mini"
-   ]
-  },
-  {
-   "ids": [],
-   "p": 349.0,
-   "t": 1797894774,
-   "w": [
-    "30ml",
-    "condic",
-    "infusion",
-    "mascara",
-    "nutri",
-    "oleo",
-    "sha",
-    "truss"
-   ]
-  },
-  {
-   "ids": [],
-   "p": 49.99,
-   "t": 1797894828,
-   "w": [
-    "208g",
-    "acniben",
-    "isdin",
-    "liquido",
-    "oily",
-    "sabonete",
-    "skin"
-   ]
-  },
-  {
-   "ids": [],
-   "p": 19.87,
-   "t": 1797894903,
-   "w": [
-    "mascara",
-    "medicube",
-    "pore",
-    "resfriamento",
-    "zero"
-   ]
-  },
-  {
-   "ids": [],
-   "p": 66.41,
-   "t": 1797894977,
-   "w": [
-    "200ml",
-    "body",
-    "cheiro",
-    "meu",
-    "saudade",
-    "splash",
-    "spoiler",
-    "tube",
-    "viih"
-   ]
-  },
-  {
-   "ids": [],
-   "p": 47.54,
-   "t": 1797895038,
-   "w": [
-    "asa",
-    "biquini",
-    "bojo",
-    "delta",
-    "duplo",
-    "fio",
-    "poliamida",
-    "removivel"
-   ]
-  },
-  {
-   "ids": [],
-   "p": 85.41,
-   "t": 1797895115,
-   "w": [
-    "aco",
-    "completo",
-    "faqueiro",
-    "inox",
-    "jogo",
-    "lyor",
-    "mesa",
-    "pecas",
-    "pessoas",
-    "posta",
-    "prata",
-    "santorini",
-    "talheres"
-   ]
-  },
-  {
-   "ids": [],
-   "p": 4110.0,
-   "t": 1797895188,
-   "w": [
-    "dolby",
-    "google",
-    "led",
-    "philips",
-    "smart",
-    "uhd",
-    "vision"
-   ]
-  },
-  {
-   "ids": [],
-   "p": 283.75,
-   "t": 1797895271,
-   "w": [
-    "200ml",
-    "anti",
-    "capilar",
-    "frizz",
-    "hidratacao",
-    "intensa",
-    "kerastase",
-    "mascara",
-    "protecao",
-    "termica"
-   ]
-  },
-  {
-   "ids": [
-    "B0BJKZ9NZ1"
-   ],
-   "p": 61.98,
-   "t": 1797895313,
-   "w": [
-    "camiseta",
-    "curta",
-    "era",
-    "frontal",
-    "logo",
-    "manga",
-    "new",
-    "yankees",
-    "york"
-   ]
-  },
-  {
-   "ids": [],
-   "p": 39.8,
-   "t": 1797895412,
-   "w": [
-    "blazer",
-    "chevrolet",
-    "hot",
-    "premium",
-    "stranger",
-    "things",
-    "wheels"
-   ]
-  },
-  {
-   "ids": [],
-   "p": 99.0,
-   "t": 1797895514,
-   "w": [
-    "arvore",
-    "bolas",
-    "brinde",
-    "canadense",
-    "cheia",
-    "galhos",
-    "greycom",
-    "luxo",
-    "natal",
-    "pinheiro",
-    "realista",
-    "verde"
-   ]
-  },
-  {
-   "ids": [
-    "69328052"
-   ],
-   "p": 109.19,
-   "t": 1797895791,
-   "w": [
-    "cozinha",
-    "inox",
-    "torneira"
-   ]
-  },
   {
    "ids": [
     "B0F4L616L5"
@@ -18148,6 +17835,24 @@
     "roxo",
     "soleil"
    ]
+  },
+  {
+   "ids": [
+    "B07HHSYDH5"
+   ],
+   "p": 1661.0,
+   "t": 1797989347,
+   "w": [
+    "110v",
+    "12fc1nbp",
+    "btus",
+    "condicionado",
+    "frio",
+    "haier",
+    "hmpf",
+    "portatil",
+    "r32"
+   ]
   }
  ],
  "precos_avisados": {
@@ -18262,6 +17967,10 @@
   "w:10 9kg branco care efficient electrolux lavadora lavagem led09 programa roupa": [
    1392.0,
    1797967262.6175401
+  ],
+  "w:10 atm casual mormaii relogio": [
+   130.0,
+   1797989458.6001067
   ],
   "w:10 invisivel mash meia pare soquete": [
    39.0,
@@ -18975,6 +18684,10 @@
    268.75,
    1797955066.1728213
   ],
+  "🛍️ Relógio Casual Masculino Mo2035li/8e 10 Atm Cinza Mormaii": [
+   130.0,
+   1797989458.6001067
+  ],
   "🛍️ Relógio de Pulso Mondaine Masculino 99786G0MVNI3 com Pulseira Silicone": [
    129.0,
    1797906072.0875692
@@ -19630,7 +19343,7 @@
  },
  "tpl_ultimo": 2032135,
  "ult_aviso_awin": 1796785176.9496832,
- "ult_ciclo": 1797988167.2726514,
+ "ult_ciclo": 1797989981.0502331,
  "ultimo_id": {
   "apromodaluh": 163135,
   "cadonly:babypromokids": 73821,
@@ -19638,7 +19351,7 @@
   "cadonly:camisasechuteirasofertas": 21048,
   "cadonly:ctofertaseletroetv": 24518,
   "cadonly:eletrodicasgb": 32973,
-  "cadonly:gatunopromos": 144144,
+  "cadonly:gatunopromos": 144148,
   "cadonly:gtofertas": 199714,
   "cadonly:homemcheiroso": 6044,
   "cadonly:lapromotion": 123462,
@@ -19650,14 +19363,14 @@
   "cadonly:promocaozinha": 74530,
   "cadonly:promocasinha": 145188,
   "cadonly:promodelivro": 33793,
-  "cadonly:promotop": 264362,
-  "cadonly:urubupromo": 45885,
+  "cadonly:promotop": 264363,
+  "cadonly:urubupromo": 45887,
   "cadonly:urubutenis": 2708,
-  "cadonly:xetdaspromocoes": 104600,
+  "cadonly:xetdaspromocoes": 104604,
   "fumotom": 59658,
   "iuriindica": 129479,
   "juaocupons": 29318,
-  "pechinchou": 247830,
+  "pechinchou": 247835,
   "perfumepromo": 10848,
   "pincei": 382933,
   "promosdaluh": 341109,
