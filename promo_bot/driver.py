@@ -381,26 +381,27 @@ class Driver:
         return atual, antigo
 
     @staticmethod
-    def _trava_valor(base, preco_txt):
+    def _trava_valor(base, preco_txt, loja=None):
         """base = (atual, antigo) lido ANTES de aplicar cupom. Cancela se o preco do post nao bater com a loja."""
         try:
             ours = T._para_float(*re.match(r"\s*([0-9.]+)(?:,([0-9]{1,2}))?", preco_txt.replace(".", "")).groups())
         except Exception:  # noqa
             return
         atual, antigo = base
+        piso = 0.85
         if atual and ours:
-            if ours < atual * 0.85 or ours > atual * 1.05:
+            if ours < atual * piso or ours > atual * 1.05:
                 raise Falha("VALOR NAO BATE: post R$ %s x loja R$ %s (lido antes do cupom) - nao gerei" % (preco_txt, ("%.2f" % atual).replace(".", ",")))
         elif antigo and ours and ours < antigo * 0.3:
             raise Falha("VALOR NAO CONFERIDO: o Divulgador nao leu o preco atual da loja; post R$ %s vs De R$ %s - nao gerei" % (preco_txt, ("%.2f" % antigo).replace(".", ",")))
 
-    def _trava(self, base, preco_txt, dados, extra, cupom_no_post=None):
+    def _trava(self, base, preco_txt, dados, extra, cupom_no_post=None, loja=None):
         """Trava de valor: regra de sempre + v2 (28/11). Devolve a informacao extra (pode ganhar o cupom/desconto do post).
         Se a regra de sempre aprova, NADA muda. Se ela barra com "VALOR NAO BATE", a v2 tenta explicar a diferenca pelo
         cupom/desconto que o post cita; qualquer erro da v2 cai de volta na regra de sempre.
         Desliga com `trava_valor_v2: false` no config.yaml."""
         try:
-            self._trava_valor(base, preco_txt)
+            self._trava_valor(base, preco_txt, loja)
             return extra
         except Falha as e_old:
             texto_post = (dados or {}).get("texto")
@@ -486,6 +487,18 @@ class Driver:
                     time.sleep(8 * _tent)
 
             base_loja = self._ler_loja(tela)      # preco REAL da loja, lido ANTES do cupom
+            if (loja or "") == "amazon" and self.cfg.get("amazon_preco_pix", True):
+                # 23/12: o Divulgador le o preco PARCELADO da Amazon; o que vale e o a vista (Pix), lido na pagina
+                try:
+                    from . import amazon_pix
+                    pix = amazon_pix.preco_pix(link)
+                except Exception:  # noqa
+                    pix = 0.0
+                if pix:
+                    self.log("  amazon: preco a vista (Pix) na pagina = %.2f (Divulgador leu %s)" % (pix, base_loja[0]))
+                    base_loja = (pix, base_loja[1])
+                else:
+                    self.log("  amazon: nao consegui ler o preco a vista na pagina; vale o que o Divulgador leu")
             self.log("  loja (antes do cupom): atual=%s antigo=%s | post=%s" % (base_loja[0], base_loja[1], preco_txt))
 
             # 1) CUPOM PRIMEIRO (ele recalcula desconto sozinho)
@@ -507,7 +520,7 @@ class Driver:
 
             # 2a) TRAVA DE VALOR: so cancela se o preco do post NAO bater com o preco REAL da loja (lido pelo Divulgador).
             #     Se bater (mesmo sendo bug/preco baixo), segue normal.
-            extra = self._trava(base_loja, preco_txt, dados, extra, cupom_no_post)    # v2 28/11: ver _trava
+            extra = self._trava(base_loja, preco_txt, dados, extra, cupom_no_post, loja)    # v2 28/11: ver _trava
 
             # 2) PREÇO POR ÚLTIMO
             tela = self._clicar(tela, "por", "preco", "preço", "valor")
