@@ -59,3 +59,14 @@ if __name__ == "__main__":
     import sys
     for a in sys.argv[1:]:
         print(a, "->", preco_pix(a))
+        try:
+            req = urllib.request.Request("https://www.amazon.com.br/dp/%s" % _asin(a), headers={
+                "User-Agent": _UA, "Accept-Language": "pt-BR,pt;q=0.9", "Accept": "text/html"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                h = r.read().decode("utf-8", "ignore")
+                print("  diag: http", r.status, "tam", len(h), "captcha", "captcha" in h.lower(),
+                      "priceToPay", "priceToPay" in h, "vista", len(re.findall(r"[ÀA]\s*vista", h)))
+                for m in list(re.finditer(r"[ÀA]\s*vista", h))[:3]:
+                    print("  trecho:", re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h[m.start():m.start() + 600]))[:200])
+        except Exception as e:  # noqa
+            print("  diag: erro", repr(e)[:200])
