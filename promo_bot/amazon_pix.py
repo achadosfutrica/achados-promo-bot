@@ -50,9 +50,47 @@ def preco_pix(link, timeout=20):
             html = r.read().decode("utf-8", "ignore")
     except Exception:  # noqa
         return 0.0
-    if "captcha" in html.lower()[:20000] and "priceToPay" not in html:
-        return 0.0
-    return preco_html(html)
+    v = 0.0 if ("captcha" in html.lower() and "priceToPay" not in html) else preco_html(html)
+    if not v:
+        v = preco_html(_html_navegador(asin))      # a Amazon barra leitura simples: abre no Chrome invisivel
+    return v
+
+
+def _html_navegador(asin, espera=25):
+    """Abre a pagina no mesmo Chrome invisivel do robo (lojas_extra) e devolve o HTML ('' se nao deu)."""
+    try:
+        from . import lojas_extra as L
+    except Exception:  # noqa
+        import promo_bot.lojas_extra as L
+    import concurrent.futures
+
+    def abrir():
+        pg = None
+        try:
+            pg = L._navegador().new_page(user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                                         "(KHTML, like Gecko) Chrome/131.0 Safari/537.36", locale="pt-BR")
+            pg.goto("https://www.amazon.com.br/dp/%s" % asin, wait_until="domcontentloaded", timeout=espera * 1000)
+            try:
+                pg.wait_for_selector("#corePriceDisplay_desktop_feature_div, #corePrice_feature_div, .priceToPay", timeout=8000)
+            except Exception:  # noqa
+                pass
+            return pg.content()
+        except Exception:  # noqa
+            return ""
+        finally:
+            if pg is not None:
+                try:
+                    pg.close()
+                except Exception:  # noqa
+                    pass
+    try:
+        if "x" not in L._NAV:
+            import atexit
+            L._NAV["x"] = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+            atexit.register(L._fechar_navegador)
+        return L._NAV["x"].submit(abrir).result(timeout=espera * 3 + 20) or ""
+    except Exception:  # noqa
+        return ""
 
 
 if __name__ == "__main__":
@@ -70,3 +108,7 @@ if __name__ == "__main__":
                     print("  trecho:", re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h[m.start():m.start() + 600]))[:200])
         except Exception as e:  # noqa
             print("  diag: erro", repr(e)[:200])
+        h = _html_navegador(_asin(a))
+        print("  navegador: tam", len(h), "captcha", "captcha" in h.lower(), "priceToPay", "priceToPay" in h, "preco", preco_html(h))
+        for m in list(re.finditer(r"[ÀA]\s*vista", h))[:2]:
+            print("  trecho:", re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h[m.start():m.start() + 600]))[:200])
