@@ -34,11 +34,6 @@ import java.net.URLDecoder;
 import java.util.List;
 
 /**
- * Stories Achados 1.41 (24/12)
- *  - Correção da 1.40: ao sair do editor o Instagram volta sozinho para o início, então a arte nunca era vista
- *    como "pendente". Agora ela é pendente desde que o editor abriu com ela até você tocar em
- *    Seus stories / Amigos próximos / Compartilhar (enviou) ou Descartar.
- *
  * Stories Achados 1.40 (24/12)
  *  - Arte do botão que ficou no editor sem ser enviada: ao tocar em "Postar no Stories" de outra arte,
  *    o Instagram dizia "Descarte a mídia existente antes de importar outra" e a anterior se perdia.
