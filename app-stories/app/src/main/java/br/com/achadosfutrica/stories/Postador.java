@@ -85,11 +85,16 @@ public class Postador extends AccessibilityService {
                     if (src.getContentDescription() != null) sb.append(' ').append(src.getContentDescription());
                 }
                 String t = sb.toString().toLowerCase(Locale.ROOT);
-                for (String a : PENDENTE_FIM) if (t.contains(a)) { limparPendente(this); break; }
+                for (String a : PENDENTE_FIM) if (t.contains(a)) {
+                    if (pendente(this) != null) logPendente("toque visto: " + t.trim());
+                    limparPendente(this);
+                    break;
+                }
             } catch (Exception ignored) { }
         }
-        // 1.40: guarda se a última tela vista do Instagram era o editor do Stories (arte ainda não enviada).
-        // Se o Oscar enviou o story, o Instagram volta para o início e isto fica falso: a arte não é postada de novo.
+        // 1.41: marca que o editor do Stories chegou a abrir com a arte pendente (prova de que ela entrou no Instagram).
+        // (1.40 exigia que a ÚLTIMA tela do Instagram fosse o editor; mas ao sair do editor o Instagram volta ao início
+        //  sozinho, então a arte nunca era vista como pendente — vídeo de 24/12 10:13.)
         if (e != null && IG.equals(pk) && !rodando && !modoPendente
                 && (e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)) {
             long ag = System.currentTimeMillis();
@@ -97,8 +102,11 @@ public class Postador extends AccessibilityService {
                 igVistoEm = ag;
                 try {
                     AccessibilityNodeInfo r = raiz();
-                    if (r != null && IG.contentEquals(r.getPackageName() == null ? "" : r.getPackageName()))
-                        igEditorAberto = achar(r, new String[]{"Seus stories", "Adicione uma legenda", "Add a caption"}, false) != null;
+                    if (r != null && IG.contentEquals(r.getPackageName() == null ? "" : r.getPackageName())
+                            && achar(r, new String[]{"Seus stories", "Adicione uma legenda", "Add a caption"}, false) != null) {
+                        SharedPreferences pp = prefs(this);
+                        if (!pp.getString("pend_id", "").isEmpty() && !pp.getBoolean("pend_ed", false)) pp.edit().putBoolean("pend_ed", true).apply();
+                    }
                 } catch (Exception ignored) { }
             }
         }
@@ -159,24 +167,23 @@ public class Postador extends AccessibilityService {
             "your story", "compartilhar", "share", "descartar", "discard"};
     static final long PENDENTE_VALIDADE = 6L * 3600000L;   // arte esquecida há mais de 6 h não volta
     volatile boolean modoPendente = false;
-    static volatile boolean igEditorAberto = false;   // última tela vista do Instagram = editor do Stories
     long igVistoEm = 0;
     Uri depoisPendente = null, depoisPendenteFalha = null;
     String pendenteAbrindo = "";
 
     static void marcarPendente(Context c, String id, String link) {
         if (id == null || link == null || link.isEmpty()) return;
-        prefs(c).edit().putString("pend_id", id).putString("pend_link", link).putLong("pend_em", System.currentTimeMillis()).apply();
+        prefs(c).edit().putString("pend_id", id).putString("pend_link", link).putLong("pend_em", System.currentTimeMillis()).putBoolean("pend_ed", false).apply();
     }
     static void limparPendente(Context c) {
-        prefs(c).edit().remove("pend_id").remove("pend_link").remove("pend_em").apply();
+        prefs(c).edit().remove("pend_id").remove("pend_link").remove("pend_em").remove("pend_ed").apply();
     }
     /** {id, link} da arte do botão que foi aberta no editor e ainda não foi enviada (ou null) */
     static String[] pendente(Context c) {
         SharedPreferences p = prefs(c);
         String id = p.getString("pend_id", ""), lk = p.getString("pend_link", "");
         if (id.isEmpty() || lk.isEmpty() || System.currentTimeMillis() - p.getLong("pend_em", 0) > PENDENTE_VALIDADE) return null;
-        if (!igEditorAberto) return null;   // o Instagram não ficou no editor (story enviado ou descartado)
+        if (!p.getBoolean("pend_ed", false)) return null;   // o editor nunca abriu com ela (não entrou no Instagram)
         return new String[]{id, lk};
     }
 
@@ -188,7 +195,8 @@ public class Postador extends AccessibilityService {
         depoisPendente = proximo;
         depoisPendenteFalha = falha;
         limparPendente(this);
-        toast("antes de abrir a nova, estou postando a arte anterior (" + p[0] + "), que não tinha sido enviada.");
+        toast("(1.41) antes de abrir a nova, estou postando a arte anterior (" + p[0] + "), que não tinha sido enviada.");
+        logPendente("postando a anterior " + p[0] + " antes de " + pendenteAbrindo);
         // o editor antigo ainda está no Instagram em segundo plano: fecha para a arte entrar limpa
         try { ((android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE)).killBackgroundProcesses(IG); } catch (Exception ignored) { }
         h.postDelayed(() -> {
@@ -199,7 +207,22 @@ public class Postador extends AccessibilityService {
         }, 1200);
     }
 
+    /** 1.41: registro curto (sem print da tela) para conferir de fora se o recurso está funcionando */
+    void logPendente(String msg) {
+        final String t = "1.41 " + new SimpleDateFormat("dd/MM HH:mm:ss", Locale.US).format(new Date()) + " | " + msg;
+        new Thread(() -> {
+            java.net.HttpURLConnection c = null;
+            try {
+                c = (java.net.HttpURLConnection) new java.net.URL(Main.BASE + "/diag?n=pend&k=" + MlCupom.K).openConnection();
+                c.setDoOutput(true); c.setRequestMethod("POST"); c.setConnectTimeout(8000); c.setReadTimeout(10000);
+                c.getOutputStream().write(t.getBytes("UTF-8"));
+                c.getResponseCode();
+            } catch (Exception ignored) { } finally { if (c != null) c.disconnect(); }
+        }).start();
+    }
+
     void fimPendente(boolean ok) {
+        logPendente("fim da anterior: " + (ok ? "postada" : "falhou") + " -> abrindo a nova");
         if (!modoPendente) return;
         modoPendente = false;
         Uri u = ok ? depoisPendente : depoisPendenteFalha;
