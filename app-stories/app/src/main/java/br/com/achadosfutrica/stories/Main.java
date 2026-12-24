@@ -34,6 +34,15 @@ import java.net.URLDecoder;
 import java.util.List;
 
 /**
+ * Stories Achados 1.42 (24/12)
+ *  - Story anterior ainda ENVIANDO quando você toca em "Postar no Stories" de outra arte: o app fechava o
+ *    Instagram (para limpar o editor antigo) e isso matava o envio do story anterior; ou o Instagram dizia
+ *    "Descarte a mídia existente antes de importar outra". Agora, se a arte anterior foi aberta há menos de
+ *    5 min, o app NÃO fecha o Instagram: manda a nova pelo caminho oficial e, se o Instagram ainda estiver
+ *    enviando a anterior, espera e tenta de novo sozinho (até 40 s). O envio anterior termina normalmente.
+ *    Só se mesmo assim não abrir, faz como antes (fecha e abre).
+ *  - (1.40/1.41 desfeitas: elas repostavam a arte anterior, que já tinha sido postada.)
+ *
  * Stories Achados 1.6 (08/12)
  *  - "precisa tocar 2 vezes": a 1.5 tirou todo aviso na tela enquanto baixava a arte (só avisava
  *    se desse erro). Quando o worker demorava alguns segundos para gerar/entregar a arte, a tela
@@ -170,7 +179,9 @@ public class Main extends Activity {
         // 1.6: fecha já o Instagram que ficou em segundo plano (Stories antigo na memória), bem antes de abrir
         // 1.12: fecha só 1 vez por post. A entrega repetida do mesmo toque NÃO fecha o Instagram que a 1ª abriu.
         boolean fechar = true;
-        if (dado != null && "1".equals(dado.getQueryParameter("fila"))) fechar = false;   // 1.14: fila não fecha o Instagram
+        boolean forcar = dado != null && "1".equals(dado.getQueryParameter("forcar"));   // 1.42: a espera não deu certo -> fecha e abre
+        boolean daFila = dado != null && "1".equals(dado.getQueryParameter("fila"));
+        if (daFila) fechar = false;   // 1.14: fila não fecha o Instagram
         else {
             Postador.marcarManual(this, id);   // 1.15: postagem manual pelo botão conta como já postada na lista do dia
             // 1.33: avisa o robô para FIXAR este template no Telegram de quem tocou (o link /s abre o app direto, sem passar pelo servidor)
@@ -187,11 +198,21 @@ public class Main extends Activity {
         }
         // 1.34: o Instagram acabou de ser aberto pelo serviço só para trocar a conta: não fecha (a troca fica salva)
         if (dado != null && "1".equals(dado.getQueryParameter("conta"))) fechar = false;
+        // 1.42: a arte anterior do botão foi aberta há pouco (pode estar ENVIANDO): não fecha o Instagram, senão o envio morre.
+        // O serviço vigia: se o Instagram disser "Descarte a mídia existente", espera e manda de novo sozinho.
+        boolean esperarEnvio = false;
+        if (fechar && !forcar && !daFila && !id.equals(ultimoManualId()) && System.currentTimeMillis() - ultimoManualEm() < 5 * 60000L
+                && Postador.eu != null && !Postador.eu.rodando && dado != null) {
+            fechar = false;
+            esperarEnvio = true;
+        }
+        if (!daFila) marcarManualAgora(id);
+        if (esperarEnvio) Postador.eu.vigiarEnvioAnterior(id, dado.buildUpon().appendQueryParameter("forcar", "1").build());
         try {
             android.content.SharedPreferences sp = getSharedPreferences("envio", MODE_PRIVATE);
             synchronized (Main.class) {
                 long ag = System.currentTimeMillis();
-                if (id.equals(sp.getString("fechouId", "")) && ag - sp.getLong("fechouEm", 0) < 15000) fechar = false;
+                if (!forcar && id.equals(sp.getString("fechouId", "")) && ag - sp.getLong("fechouEm", 0) < 15000) fechar = false;
                 else sp.edit().putString("fechouId", id).putLong("fechouEm", ag).commit();
             }
         } catch (Exception ignored) { }
@@ -234,6 +255,15 @@ public class Main extends Activity {
                     : "Não consegui baixar a arte (" + erro + "). Toque de novo.";
             ui.post(() -> { baixandoId = null; aviso(msg); finish(); });
         }).start();
+    }
+
+    // 1.42: última arte aberta pelo botão (para saber se o Instagram pode estar enviando o story dela)
+    String ultimoManualId() { return getSharedPreferences("envio", MODE_PRIVATE).getString("manualId", ""); }
+    long ultimoManualEm() { return getSharedPreferences("envio", MODE_PRIVATE).getLong("manualEm", 0); }
+    void marcarManualAgora(String id) {
+        android.content.SharedPreferences sp = getSharedPreferences("envio", MODE_PRIVATE);
+        if (id.equals(sp.getString("manualId", "")) && System.currentTimeMillis() - sp.getLong("manualEm", 0) < 15000) return;   // entrega repetida do mesmo toque
+        sp.edit().putString("manualId", id).putLong("manualEm", System.currentTimeMillis()).apply();
     }
 
     interface AoLink { void link(String l); }

@@ -72,6 +72,15 @@ public class Postador extends AccessibilityService {
         if (shopee != null && ShopeeCupom.PK.equals(pk) && e.getEventType() == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
             try { for (CharSequence t : e.getText()) shopee.aviso(t); } catch (Exception ignored) { }
         }
+        // 1.42: o aviso "Descarte a mídia existente…" do Instagram é um balão (toast), não fica na tela do app
+        if (e != null && IG.equals(pk) && e.getEventType() == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
+            try {
+                StringBuilder sb = new StringBuilder();
+                for (CharSequence t : e.getText()) sb.append(t).append(' ');
+                String t = sb.toString().toLowerCase(Locale.ROOT);
+                if (t.contains("descart") || t.contains("discard")) descarteEm = System.currentTimeMillis();
+            } catch (Exception ignored) { }
+        }
         if (!rodando) return;
         // checagem rápida de avisos de bloqueio/erro a cada mudança de tela do Instagram
         try {
@@ -586,6 +595,49 @@ public class Postador extends AccessibilityService {
         String d = hoje();
         int n = d.equals(p.getString("dia", "")) ? p.getInt("feitos", 0) : 0;
         p.edit().putStringSet("postados", s).putString("dia", d).putInt("feitos", n + 1).putString("ultimo", id).apply();
+    }
+
+    // ---------- 1.42: arte nova pelo botão enquanto o story anterior ainda está enviando ----------
+    final Handler hEnvio = new Handler(Looper.getMainLooper());   // separado: parar() da fila não mexe nisto
+    volatile String envioId = "";
+    volatile long descarteEm = 0;
+    static final String[] DESCARTE = {"Descarte a mídia", "Discard existing media", "descartar a mídia"};
+
+    /** O app mandou a arte "id" sem fechar o Instagram. Se o Instagram recusar porque ainda está enviando o story
+     *  anterior ("Descarte a mídia existente…"), espera e manda de novo (sem fechar). Até 40 s; depois abre "forcar". */
+    void vigiarEnvioAnterior(String id, Uri forcar) {
+        hEnvio.removeCallbacksAndMessages(null);
+        envioId = id;
+        final long ini = System.currentTimeMillis(), fim = ini + 40000;
+        hEnvio.postDelayed(new Runnable() {
+            long ultimoEnvio = ini, editorDesde = 0;
+            boolean avisou = false;
+            int reenvios = 0;
+            @Override public void run() {
+                if (!id.equals(envioId) || rodando) return;
+                long ag = System.currentTimeMillis();
+                AccessibilityNodeInfo r = raiz();
+                boolean ig = r != null && IG.contentEquals(r.getPackageName() == null ? "" : r.getPackageName());
+                boolean recusou = (ag - descarteEm < 3500) || (ig && achar(r, DESCARTE, false) != null);
+                boolean editor = ig && ag - descarteEm > 1500 && achar(r, new String[]{"Seus stories", "Adicione uma legenda", "Add a caption"}, false) != null;
+                if (editor) {
+                    if (editorDesde == 0) editorDesde = ag;
+                    if (ag - editorDesde > 1500) { envioId = ""; return; }   // a arte nova abriu no editor
+                } else editorDesde = 0;
+                if (recusou && ag - ultimoEnvio > 4000) {
+                    if (!avisou) { avisou = true; toastCurto("Stories Achados: o story anterior ainda está enviando. Já abro esta arte, aguarde…"); }
+                    ultimoEnvio = ag;
+                    reenvios++;
+                    try { abrirLink(Uri.parse("achadosstory://" + id + "?fila=1")); } catch (Exception ignored) { }
+                }
+                if (ag > fim) {
+                    envioId = "";
+                    if (reenvios > 0 || !editor) abrirLink(forcar);   // não abriu: faz como antes (fecha e abre)
+                    return;
+                }
+                hEnvio.postDelayed(this, 300);
+            }
+        }, 1200);
     }
 
     // ---------- avisos que param tudo ----------
