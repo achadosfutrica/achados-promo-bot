@@ -72,36 +72,6 @@ public class Postador extends AccessibilityService {
         if (shopee != null && ShopeeCupom.PK.equals(pk) && e.getEventType() == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
             try { for (CharSequence t : e.getText()) shopee.aviso(t); } catch (Exception ignored) { }
         }
-        // 1.40: fora da fila, toque em "Seus stories"/"Amigos próximos"/"Compartilhar" = a arte do botão foi enviada;
-        // "Descartar" = foi descartada. Nos dois casos ela deixa de ser "pendente".
-        if (e != null && e.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED && IG.equals(pk) && !rodando && !modoPendente) {
-            try {
-                StringBuilder sb = new StringBuilder();
-                for (CharSequence t : e.getText()) sb.append(t).append(' ');
-                if (e.getContentDescription() != null) sb.append(e.getContentDescription());
-                AccessibilityNodeInfo src = e.getSource();
-                if (src != null) {
-                    if (src.getText() != null) sb.append(' ').append(src.getText());
-                    if (src.getContentDescription() != null) sb.append(' ').append(src.getContentDescription());
-                }
-                String t = sb.toString().toLowerCase(Locale.ROOT);
-                for (String a : PENDENTE_FIM) if (t.contains(a)) { limparPendente(this); break; }
-            } catch (Exception ignored) { }
-        }
-        // 1.40: guarda se a última tela vista do Instagram era o editor do Stories (arte ainda não enviada).
-        // Se o Oscar enviou o story, o Instagram volta para o início e isto fica falso: a arte não é postada de novo.
-        if (e != null && IG.equals(pk) && !rodando && !modoPendente
-                && (e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)) {
-            long ag = System.currentTimeMillis();
-            if (ag - igVistoEm > 700) {
-                igVistoEm = ag;
-                try {
-                    AccessibilityNodeInfo r = raiz();
-                    if (r != null && IG.contentEquals(r.getPackageName() == null ? "" : r.getPackageName()))
-                        igEditorAberto = achar(r, new String[]{"Seus stories", "Adicione uma legenda", "Add a caption"}, false) != null;
-                } catch (Exception ignored) { }
-            }
-        }
         if (!rodando) return;
         // checagem rápida de avisos de bloqueio/erro a cada mudança de tela do Instagram
         try {
@@ -151,62 +121,6 @@ public class Postador extends AccessibilityService {
         prefs(c).edit().putStringSet("links", s).putString("links_dia", hoje()).apply();
     }
 
-    // ---------- 1.40: arte do botão que ficou no editor sem ser enviada ----------
-    // Ao tocar em "Postar no Stories" de uma arte nova, se a anterior (também do botão) não foi enviada,
-    // o robô posta a anterior primeiro (mesmos passos da fila: figurinha do link + "Seus stories")
-    // e só depois abre a nova no editor.
-    static final String[] PENDENTE_FIM = {"seus stories", "amigos próximos", "amigos proximos", "close friends",
-            "your story", "compartilhar", "share", "descartar", "discard"};
-    static final long PENDENTE_VALIDADE = 6L * 3600000L;   // arte esquecida há mais de 6 h não volta
-    volatile boolean modoPendente = false;
-    static volatile boolean igEditorAberto = false;   // última tela vista do Instagram = editor do Stories
-    long igVistoEm = 0;
-    Uri depoisPendente = null, depoisPendenteFalha = null;
-    String pendenteAbrindo = "";
-
-    static void marcarPendente(Context c, String id, String link) {
-        if (id == null || link == null || link.isEmpty()) return;
-        prefs(c).edit().putString("pend_id", id).putString("pend_link", link).putLong("pend_em", System.currentTimeMillis()).apply();
-    }
-    static void limparPendente(Context c) {
-        prefs(c).edit().remove("pend_id").remove("pend_link").remove("pend_em").apply();
-    }
-    /** {id, link} da arte do botão que foi aberta no editor e ainda não foi enviada (ou null) */
-    static String[] pendente(Context c) {
-        SharedPreferences p = prefs(c);
-        String id = p.getString("pend_id", ""), lk = p.getString("pend_link", "");
-        if (id.isEmpty() || lk.isEmpty() || System.currentTimeMillis() - p.getLong("pend_em", 0) > PENDENTE_VALIDADE) return null;
-        if (!igEditorAberto) return null;   // o Instagram não ficou no editor (story enviado ou descartado)
-        return new String[]{id, lk};
-    }
-
-    /** posta a arte pendente e depois abre a nova (proximo). Se a anterior falhar, abre a nova do jeito normal (falha). */
-    void postarPendenteDepois(String[] p, Uri proximo, Uri falha, String novoId) {
-        if (rodando || modoPendente) return;
-        modoPendente = true;
-        pendenteAbrindo = novoId == null ? "" : novoId;
-        depoisPendente = proximo;
-        depoisPendenteFalha = falha;
-        limparPendente(this);
-        toast("antes de abrir a nova, estou postando a arte anterior (" + p[0] + "), que não tinha sido enviada.");
-        // o editor antigo ainda está no Instagram em segundo plano: fecha para a arte entrar limpa
-        try { ((android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE)).killBackgroundProcesses(IG); } catch (Exception ignored) { }
-        h.postDelayed(() -> {
-            List<String[]> l = new ArrayList<>();
-            l.add(new String[]{p[0], p[1]});
-            iniciar(l);
-            if (!rodando) fimPendente(false);
-        }, 1200);
-    }
-
-    void fimPendente(boolean ok) {
-        if (!modoPendente) return;
-        modoPendente = false;
-        Uri u = ok ? depoisPendente : depoisPendenteFalha;
-        depoisPendente = null; depoisPendenteFalha = null; pendenteAbrindo = "";
-        if (u != null) h.postDelayed(() -> abrirLink(u), ok ? 800 : 500);
-    }
-
     void iniciar(List<String[]> lista) {
         if (rodando) return;
         itens.clear();
@@ -228,13 +142,6 @@ public class Postador extends AccessibilityService {
         geracao++;
         h.removeCallbacksAndMessages(null);
         status(motivo);
-        if (modoPendente) {   // 1.40
-            boolean ok = motivo.startsWith("Fila concluída");
-            if (!ok) toast("não consegui postar a arte anterior: " + motivo);
-            fimPendente(ok);
-            if (estava && motivo.startsWith("Passo")) { try { enviarDiagnostico("pendente: " + motivo); } catch (Exception ignored) { } }
-            return;
-        }
         if (estava) toast(motivo);
         if (estava && motivo.startsWith("Passo")) { try { enviarDiagnostico(motivo); } catch (Exception ignored) { } }
     }
@@ -252,7 +159,7 @@ public class Postador extends AccessibilityService {
         if (!rodando) return;
         if (idx >= itens.size()) { parar("Fila concluída: " + feitosNaRodada + " stories postados."); return; }
         if (!hoje().equals(diaInicio)) { parar("Virou o dia (00:00): a lista de ontem foi encerrada. Abra o app e escolha as de hoje."); return; }
-        if (!modoPendente && feitosHoje(this) >= limiteHoje()) { parar("Limite de hoje atingido (" + limiteHoje() + "). Mude em \"Limite por dia\"."); return; }
+        if (feitosHoje(this) >= limiteHoje()) { parar("Limite de hoje atingido (" + limiteHoje() + "). Mude em \"Limite por dia\"."); return; }
         if (feitosNaRodada > 0 && feitosNaRodada >= proximaPausa) {
             proximaPausa = feitosNaRodada + 8 + rnd.nextInt(5);
             long pausa = 60000 + rnd.nextInt(120000);   // 1–3 min
@@ -266,7 +173,7 @@ public class Postador extends AccessibilityService {
     void abrirAtual() {
         if (!rodando) return;
         String[] it = itens.get(idx);
-        if (!modoPendente && (postados(this).contains(it[0]) || linksHoje(this).contains(chaveLink(it[1])))) {   // já postada (id ou mesmo produto hoje) -> pula
+        if (postados(this).contains(it[0]) || linksHoje(this).contains(chaveLink(it[1]))) {   // já postada (id ou mesmo produto hoje) -> pula
             status("Pulando " + it[0] + " (já postada).");
             idx++;
             depois(500, this::proximo);
@@ -649,7 +556,7 @@ public class Postador extends AccessibilityService {
         // editor fecha → conta como postado → espera o envio (Instagram mostra o anel no avatar) antes do próximo
         esperarSumir(new String[]{"Seus stories", "Adicione uma legenda", "Add a caption"}, 10000,
                 () -> {
-                    if (modoPendente) marcarManual(this, atualId); else marcarPostado(atualId);
+                    marcarPostado(atualId);
                     marcarLink(this, atualLink);
                     feitosNaRodada++;
                     idx++;

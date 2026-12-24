@@ -34,13 +34,6 @@ import java.net.URLDecoder;
 import java.util.List;
 
 /**
- * Stories Achados 1.40 (24/12)
- *  - Arte do botão que ficou no editor sem ser enviada: ao tocar em "Postar no Stories" de outra arte,
- *    o Instagram dizia "Descarte a mídia existente antes de importar outra" e a anterior se perdia.
- *    Agora o robô posta a anterior primeiro (figurinha do link + "Seus stories", igual à fila) e,
- *    assim que ela é enviada, abre a nova no editor. Se a anterior não puder ser postada, abre a nova
- *    do jeito de sempre e avisa o motivo.
- *
  * Stories Achados 1.6 (08/12)
  *  - "precisa tocar 2 vezes": a 1.5 tirou todo aviso na tela enquanto baixava a arte (só avisava
  *    se desse erro). Quando o worker demorava alguns segundos para gerar/entregar a arte, a tela
@@ -137,8 +130,6 @@ public class Main extends Activity {
     private long mortoEm = 0;           // 1.6: quando o Instagram em segundo plano foi fechado
     private boolean naFrente = false;   // 1.6: esta tela ainda está na frente (o Instagram não apareceu)
     private int tentativa = 0;
-    private boolean manual = false;     // 1.40: veio do botão (não da fila)
-    private String idAtual = "";
     private File fA; private String tA, lA;
 
     @Override protected void onResume() { super.onResume(); naFrente = true; }
@@ -170,21 +161,6 @@ public class Main extends Activity {
             return;
         }
         Uri dado = it != null ? it.getData() : null;
-        boolean daFila = dado != null && "1".equals(dado.getQueryParameter("fila"));
-        boolean apos = dado != null && "1".equals(dado.getQueryParameter("apos"));
-        // 1.40: o robô está postando a arte anterior antes desta: a entrega repetida do mesmo toque só se fecha
-        if (!daFila && Postador.eu != null && Postador.eu.modoPendente) { finish(); return; }
-        // 1.40: a arte anterior do botão ficou no editor sem ser enviada -> o robô posta ela primeiro e depois abre esta
-        if (!daFila && !apos && dado != null && Postador.eu != null && !Postador.eu.rodando) {
-            String[] pend = Postador.pendente(this);
-            if (pend != null && !pend[0].equals(id)) {
-                Postador.eu.postarPendenteDepois(pend, dado.buildUpon().appendQueryParameter("apos", "1").build(), dado, id);
-                finish();
-                return;
-            }
-        }
-        manual = !daFila;
-        idAtual = id;
         // 1.35: quando o Stories abrir, o serviço olha a foto em "Seus stories". Se NÃO for a do Achados Futrica,
         // troca a conta para achadosfutrica e reabre este mesmo link (conta=1). Se for a do Futrica, não faz nada.
         boolean contaOk = dado != null && ("1".equals(dado.getQueryParameter("conta")) || "1".equals(dado.getQueryParameter("fila")));
@@ -194,9 +170,8 @@ public class Main extends Activity {
         // 1.6: fecha já o Instagram que ficou em segundo plano (Stories antigo na memória), bem antes de abrir
         // 1.12: fecha só 1 vez por post. A entrega repetida do mesmo toque NÃO fecha o Instagram que a 1ª abriu.
         boolean fechar = true;
-        if (daFila) fechar = false;   // 1.14: fila não fecha o Instagram
+        if (dado != null && "1".equals(dado.getQueryParameter("fila"))) fechar = false;   // 1.14: fila não fecha o Instagram
         else {
-            if (apos) fechar = false;   // 1.40: o story anterior acabou de ser enviado: fechar o Instagram cancelaria o envio
             Postador.marcarManual(this, id);   // 1.15: postagem manual pelo botão conta como já postada na lista do dia
             // 1.33: avisa o robô para FIXAR este template no Telegram de quem tocou (o link /s abre o app direto, sem passar pelo servidor)
             final String uq = dado != null ? dado.getQueryParameter("u") : null;
@@ -281,7 +256,6 @@ public class Main extends Activity {
         foi = true;
         copiar(link);
         fA = f; tA = tipo; lA = link;
-        if (manual) Postador.marcarPendente(this, idAtual, link);   // 1.40: fica pendente até ser enviada ou descartada
         long espera = Math.max(0, 1000 - (System.currentTimeMillis() - mortoEm));   // 1 s depois do fechamento
         ui.postDelayed(this::enviar, espera);
     }
