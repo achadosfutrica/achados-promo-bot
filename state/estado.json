@@ -1397,7 +1397,7 @@
    }
   ]
  },
- "cmd_ultimo": 2345047,
+ "cmd_ultimo": 2345098,
  "contagem_dia": 212,
  "cupom_min": {
   "100OFFPRAVOCE": {
@@ -2333,6 +2333,10 @@
    "r": "cad_verificado",
    "t": 1798331594
   },
+  "cad:gatunopromos:144743": {
+   "r": "cad_verificado",
+   "t": 1798333446
+  },
   "cad:gtofertas:200119": {
    "r": "cad_verificado",
    "t": 1798311475
@@ -3124,6 +3128,10 @@
   "cad:perfumepromo:10880": {
    "r": "cad_verificado",
    "t": 1798315796
+  },
+  "cad:perfumepromo:10881": {
+   "r": "cad_verificado",
+   "t": 1798333446
   },
   "cad:pincei:383789": {
    "r": "cad_verificado",
@@ -5337,6 +5345,10 @@
    "r": "pulado:sem link",
    "t": 1798329789
   },
+  "juaocupons:29391": {
+   "r": "falha",
+   "t": 1798333446
+  },
   "link:https://magazineluiza.onelink.me/589508454/n6xgot6f": {
    "r": "gerado",
    "t": 1798328059
@@ -5905,6 +5917,10 @@
    "r": "falha",
    "t": 1798330439
   },
+  "link:https://www.mercadolivre.com.br/scfeed/?type=live&short_id=uMOHULF&origin=share&st=227069148&og_image=https%3A%2F%2Fhttp2.mlstatic.com%2FD_NQ_NP_933745-MLA113412284913_062026-F.jpg&og_title=Exclusivos%20de%20JUAOCUPONS&matt_tool=45046787": {
+   "r": "falha",
+   "t": 1798333446
+  },
   "link:https://www.mercadolivre.com.br/social/pp20250311151339?matt_word=pp20250311151339&matt_tool=70540603&forceInApp=true&ref=BABoTY%2BlE92n%2BLh4fIpUryLCx%2Bl9FaTJfRpfkvBUT3UqMGkfTnbXdQi4Z1dJawmamgr7v9Rm6CFLTgZBqxtJNbtECAMrutGgqY478NnKEwubLVA90Ap0O0zuVprvz%2F6Ln6u48YZfbTHMweeMqzPGz8LnWL5IYKMCFDfgIGDtRGcUexsf4wTERP8HRXGx4gvsm%2BFSD%2Bv4IoTYz3wihK%2BHF7ApzkvUAFgcxlqbVUAsg7eAkziuuV1UPhKt433EdmIGcUQXJg%3D%3D": {
    "r": "gerado",
    "t": 1798311250
@@ -6252,6 +6268,10 @@
   "perfumepromo:10880": {
    "r": "pulado:repetido",
    "t": 1798315242
+  },
+  "perfumepromo:10881": {
+   "r": "pulado:sem link",
+   "t": 1798333400
   },
   "pincei:383799": {
    "r": "falha",
@@ -14513,16 +14533,7 @@
   ]
  },
  "resumo_dia": "2026-12-25",
- "retry": [
-  {
-   "canal": "juaocupons",
-   "id": 29391,
-   "n": 2,
-   "quando": 1798333325.6375313,
-   "t": 1798332246.3524432,
-   "txt": "LIVE ON\n\n40% OFF limitado a R$50 \n\nhttps://ofertou.ai/QqTAY"
-  }
- ],
+ "retry": [],
  "tentativas": {
   "fumotom:59808": 2,
   "juaocupons:29389": 2,
@@ -14555,7 +14566,7 @@
  },
  "tpl_ultimo": 2032135,
  "ult_aviso_awin": 1796785176.9496832,
- "ult_ciclo": 1798332845.794947,
+ "ult_ciclo": 1798334610.0849316,
  "ultimo_id": {
   "apromodaluh": 163618,
   "cadonly:babypromokids": 73991,
@@ -14563,7 +14574,7 @@
   "cadonly:camisasechuteirasofertas": 21112,
   "cadonly:ctofertaseletroetv": 24538,
   "cadonly:eletrodicasgb": 33218,
-  "cadonly:gatunopromos": 144742,
+  "cadonly:gatunopromos": 144743,
   "cadonly:gtofertas": 200200,
   "cadonly:homemcheiroso": 6056,
   "cadonly:lapromotion": 123636,
@@ -14583,7 +14594,7 @@
   "iuriindica": 129754,
   "juaocupons": 29391,
   "pechinchou": 248398,
-  "perfumepromo": 10880,
+  "perfumepromo": 10881,
   "pincei": 383967,
   "promosdaluh": 342251,
   "promotom": 117789,
