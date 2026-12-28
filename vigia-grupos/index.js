@@ -62,7 +62,7 @@ async function conectar(nome, numero) {
   try { version = (await fetchLatestBaileysVersion()).version; } catch (e) { version = undefined; }
   const sock = makeWASocket({
     version, auth: state, logger: silencio,
-    browser: Browsers.ubuntu('Vigia Achados'),
+    browser: Browsers.macOS('Chrome'),
     markOnlineOnConnect: false, syncFullHistory: false, generateHighQualityLinkPreview: false,
     shouldSyncHistoryMessage: () => false
   });
