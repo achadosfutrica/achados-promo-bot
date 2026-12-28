@@ -176,8 +176,30 @@ async function tratar(msg) {
     return;
   }
   if (CFG.modo === 'ativo' && souAdmin(m)) {
-    try { await S.admin.sendMessage(jid, { delete: { remoteJid: jid, fromMe: false, id, participant: msg.key.participant } }); res.push('🗑️ mensagem apagada'); }
-    catch (e) { res.push('⚠️ nao consegui apagar (' + String(e.message || e).slice(0, 60) + ')'); }
+    const chave = { remoteJid: jid, fromMe: false, id, participant: msg.key.participant };
+    // o VIGIA recebeu a mensagem: vira admin por instantes, apaga e volta a ser membro comum
+    const pv = participanteNoGrupo(m, [CFG.vigia]);
+    let apagou = false;
+    if (pv && S.vigia && estado.vigia === 'conectado') {
+      let promovido = false;
+      try {
+        if (!pv.admin) { await S.admin.groupParticipantsUpdate(jid, [pv.id], 'promote'); promovido = true; await new Promise(r => setTimeout(r, 2500)); }
+        await S.vigia.sendMessage(jid, { delete: chave });
+        apagou = true; res.push('🗑️ mensagem apagada (pelo chip vigia, como admin temporario)');
+      } catch (e) { res.push('⚠️ vigia nao conseguiu apagar (' + String(e.message || e).slice(0, 60) + ')'); }
+      finally {
+        if (promovido) {
+          for (let t = 1; t <= 3; t++) {
+            try { await S.admin.groupParticipantsUpdate(jid, [pv.id], 'demote'); res.push('↩️ chip vigia voltou a membro comum'); break; }
+            catch (e) { if (t === 3) res.push('⚠️ NAO consegui tirar o admin do chip vigia: tire manualmente'); else await new Promise(r => setTimeout(r, 2000)); }
+          }
+        }
+      }
+    } else res.push('⚠️ chip vigia nao esta nesse grupo ou desconectado');
+    if (!apagou) {
+      try { await S.admin.sendMessage(jid, { delete: chave }); res.push('🗑️ ordem de apagar enviada pelo admin'); }
+      catch (e) { res.push('⚠️ nao consegui apagar (' + String(e.message || e).slice(0, 60) + ')'); }
+    }
     try { await S.admin.groupParticipantsUpdate(jid, [alvo], 'remove'); res.push('🚪 removido do grupo'); }
     catch (e) { res.push('⚠️ nao consegui remover (' + String(e.message || e).slice(0, 60) + ')'); }
     for (const s of [S.admin, S.vigia]) { try { await s.updateBlockStatus(alvo, 'block'); } catch (e) {} }
