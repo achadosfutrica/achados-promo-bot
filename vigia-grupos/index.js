@@ -80,6 +80,8 @@ async function conectar(nome, numero) {
           '\n\n(o codigo vale poucos minutos; se expirar, eu mando outro)');
       } catch (e) { log.warn({ err: String(e) }, 'codigo de pareamento falhou'); }
     }, 4000);
+    // se ninguem digitar o codigo em 3 min, gera outro
+    setTimeout(() => { if (!state.creds.registered && S[nome] === sock) { try { sock.end(new Error('codigo expirou')); } catch (e) {} } }, 180000);
   }
 
   sock.ev.on('connection.update', async (u) => {
@@ -91,6 +93,13 @@ async function conectar(nome, numero) {
     if (u.connection === 'close') {
       const cod = u.lastDisconnect && u.lastDisconnect.error && u.lastDisconnect.error.output && u.lastDisconnect.error.output.statusCode;
       estado[nome] = 'desconectado (' + cod + ')';
+      if (S[nome] !== sock) return; // conexao antiga, ja substituida
+      if (!state.creds.registered) {
+        // ainda nao conectado: descarta e pede um codigo novo (sem alarme)
+        try { fs.rmSync(pasta, { recursive: true, force: true }); } catch (e) {}
+        setTimeout(() => conectar(nome, numero).catch(e => log.error(e)), 5000);
+        return;
+      }
       if (cod === DisconnectReason.loggedOut) {
         await avisar('❌ Vigia: o numero ' + nome.toUpperCase() + ' foi desconectado do WhatsApp. Vou pedir um novo codigo.');
         try { fs.rmSync(pasta, { recursive: true, force: true }); } catch (e) {}
