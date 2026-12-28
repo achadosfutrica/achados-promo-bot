@@ -116,8 +116,7 @@ async function conectar(nome, numero) {
       estado[nome] = 'desconectado (' + cod + ')';
       if (S[nome] !== sock) return; // conexao antiga, ja substituida
       if (!state.creds.registered) {
-        // ainda nao conectado: descarta e pede um codigo novo (sem alarme)
-        try { fs.rmSync(pasta, { recursive: true, force: true }); } catch (e) {}
+        // ainda nao conectado: reconecta com a mesma chave e pede um codigo novo (sem apagar nada)
         setTimeout(() => conectar(nome, numero).catch(e => log.error(e)), 5000);
         return;
       }
