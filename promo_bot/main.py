@@ -150,6 +150,18 @@ def processar_post(post_id, canal, texto, cfg, est, driver, modo, log, notificar
             else:
                 log("  cupom %s REMOVIDO (nominal do canal %s, sem cupom proprio pra loja '%s')" % (info["cupom"], canal, info["loja"]))
                 info["cupom"] = None
+    # 28/12 (pedido do Oscar): loja com cupons pausados ate uma data (ex.: Netshoes ate 01/01/27 00h) ->
+    # tira o cupom da promocao ate la; depois da data volta sozinho, sem precisar mexer.
+    if info["cupom"]:
+        ate = (cfg.get("cupom_pausado_ate") or {}).get(info["loja"])
+        if ate:
+            try:
+                import datetime as _dt
+                if _dt.datetime.now(_dt.timezone.utc) < _dt.datetime.fromisoformat(str(ate)):
+                    log("  cupom %s REMOVIDO (cupons da loja '%s' pausados ate %s)" % (info["cupom"], info["loja"], ate))
+                    info["cupom"] = None
+            except Exception as e:  # noqa
+                log("  cupom_pausado_ate invalido: %r" % e)
     log("  %s -> %s loja=%s preco=%s cupom=%s" % (chave, link, info["loja"], preco_txt, info["cupom"]))
     if modo == "dry":
         return "dry"          # dry NUNCA consome o post: o modo live ainda poderá processá-lo
