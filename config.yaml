@@ -92,6 +92,11 @@ cupons_no_divulgador: true
 cupom_fixo_por_loja:
   netshoes: "ACHADOSFUTRICA"
 
+# cupons da loja pausados ate a data (a loja avisou). Ate la a promocao sai SEM cupom; depois volta sozinho.
+# Netshoes: cupons desativados de 14/12 19h ate 01/01/27 00h (aviso da Netshoes aos afiliados) - 28/12.
+cupom_pausado_ate:
+  netshoes: "2027-01-01T00:00:00-03:00"
+
 # apelido/abreviacao do canal que pode aparecer no cupom nominal (alem do proprio nome do canal, que ja
 # conta sozinho). Ex.: apromodaluh/promosdaluh podem usar "LUH" no cupom.
 apelidos_cupom_canal:
