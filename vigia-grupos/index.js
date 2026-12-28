@@ -79,7 +79,7 @@ async function conectar(nome, numero) {
   S[nome] = sock;
   sock.ev.on('creds.update', saveCreds);
 
-  const usarQR = nome === 'vigia' && String(process.env.VIGIA_QR || '1') === '1';
+  const usarQR = nome === 'vigia' && String(process.env.VIGIA_QR || '0') === '1';
   if (!state.creds.registered && usarQR) {
     let ultimoQR = 0;
     sock.ev.on('connection.update', async (u) => {
