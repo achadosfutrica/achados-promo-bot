@@ -66,7 +66,7 @@ const S = { vigia: null, admin: null };
 const estado = { vigia: 'iniciando', admin: 'iniciando', golpes: 0, inicio: new Date().toISOString(), ultimo: null };
 
 async function conectar(nome, numero) {
-  const pasta = path.join(DATA, 'sessao_' + nome);
+  const pasta = path.join(DATA, 'sessao_' + nome + (nome === 'vigia' ? '_v2' : ''));
   const { state, saveCreds } = await useMultiFileAuthState(pasta);
   let version;
   try { version = (await fetchLatestBaileysVersion()).version; } catch (e) { version = undefined; }
@@ -101,8 +101,8 @@ async function conectar(nome, numero) {
           '\n\n(o codigo vale poucos minutos; se expirar, eu mando outro)');
       } catch (e) { log.warn({ err: String(e) }, 'codigo de pareamento falhou'); }
     }, 4000);
-    // se ninguem digitar o codigo em 3 min, gera outro
-    setTimeout(() => { if (!state.creds.registered && S[nome] === sock) { try { sock.end(new Error('codigo expirou')); } catch (e) {} } }, 180000);
+    // se ninguem digitar o codigo em 5 min, gera outro
+    setTimeout(() => { if (!state.creds.registered && S[nome] === sock) { try { sock.end(new Error('codigo expirou')); } catch (e) {} } }, 300000);
   }
 
   sock.ev.on('connection.update', async (u) => {
