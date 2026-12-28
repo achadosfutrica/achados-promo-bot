@@ -1,0 +1,211 @@
+// Vigia dos grupos — Achados Futrica
+// Dois aparelhos conectados:
+//  • VIGIA (chip reserva, membro comum): enxerga as mensagens de golpe que o WhatsApp esconde dos admins.
+//  • ADMIN (seu numero admin, como "aparelho conectado"): apaga a mensagem, remove e bloqueia o numero.
+// Configuracao (variaveis no Railway): VIGIA_NUMERO, ADMIN_NUMERO, MEUS_NUMEROS, TG_TOKEN, TG_CHAT, MODO (ativo|teste)
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+const P = require('pino');
+const B = require('@whiskeysockets/baileys');
+const L = require('./logica');
+
+const makeWASocket = B.default || B.makeWASocket;
+const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } = B;
+
+const DATA = process.env.DATA_DIR || '/data';
+const CFG = {
+  vigia: L.num(process.env.VIGIA_NUMERO),
+  admin: L.num(process.env.ADMIN_NUMERO),
+  meus: String(process.env.MEUS_NUMEROS || '').split(/[,;\s]+/).map(L.num).filter(Boolean),
+  modo: String(process.env.MODO || 'ativo').toLowerCase(),
+  tg: process.env.TG_TOKEN || '',
+  tgChat: process.env.TG_CHAT || ''
+};
+CFG.meus.push(CFG.admin, CFG.vigia);
+
+const log = P({ level: process.env.LOG_LEVEL || 'info' });
+const silencio = P({ level: 'silent' });
+fs.mkdirSync(DATA, { recursive: true });
+
+// ---------- lista negra (fica no volume /data) ----------
+const LISTA = path.join(DATA, 'lista_negra.json');
+let lista = [];
+try { lista = JSON.parse(fs.readFileSync(LISTA, 'utf8')); } catch (e) { lista = []; }
+function addLista(ids) {
+  let mudou = false;
+  ids.map(L.base).filter(Boolean).forEach(i => { if (!lista.includes(i)) { lista.push(i); mudou = true; } });
+  if (mudou) fs.writeFileSync(LISTA, JSON.stringify(lista, null, 1));
+}
+
+// ---------- Telegram ----------
+async function avisar(txt) {
+  log.info({ aviso: txt });
+  if (!CFG.tg || !CFG.tgChat) return;
+  try {
+    await fetch('https://api.telegram.org/bot' + CFG.tg + '/sendMessage', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ chat_id: CFG.tgChat, text: txt, disable_web_page_preview: true })
+    });
+  } catch (e) { log.warn({ err: String(e) }, 'telegram falhou'); }
+}
+
+// ---------- conexoes ----------
+const S = { vigia: null, admin: null };
+const estado = { vigia: 'iniciando', admin: 'iniciando', golpes: 0, inicio: new Date().toISOString(), ultimo: null };
+
+async function conectar(nome, numero) {
+  const pasta = path.join(DATA, 'sessao_' + nome);
+  const { state, saveCreds } = await useMultiFileAuthState(pasta);
+  let version;
+  try { version = (await fetchLatestBaileysVersion()).version; } catch (e) { version = undefined; }
+  const sock = makeWASocket({
+    version, auth: state, logger: silencio,
+    browser: Browsers.ubuntu('Vigia Achados'),
+    markOnlineOnConnect: false, syncFullHistory: false, generateHighQualityLinkPreview: false,
+    shouldSyncHistoryMessage: () => false
+  });
+  S[nome] = sock;
+  sock.ev.on('creds.update', saveCreds);
+
+  if (!state.creds.registered) {
+    if (!numero) { await avisar('⚠️ Vigia: falta o numero de ' + nome.toUpperCase() + ' nas variaveis.'); return; }
+    setTimeout(async () => {
+      try {
+        const cod = await sock.requestPairingCode(numero);
+        estado[nome] = 'aguardando codigo ' + cod;
+        await avisar('🔗 Vigia — conectar o numero ' + nome.toUpperCase() + ' (+' + numero + '):\n\n' +
+          'No celular desse numero: WhatsApp > ⋮ > Aparelhos conectados > Conectar aparelho > "Conectar com numero de telefone" e digite:\n\n' + cod +
+          '\n\n(o codigo vale poucos minutos; se expirar, eu mando outro)');
+      } catch (e) { log.warn({ err: String(e) }, 'codigo de pareamento falhou'); }
+    }, 4000);
+  }
+
+  sock.ev.on('connection.update', async (u) => {
+    if (u.connection === 'open') {
+      estado[nome] = 'conectado';
+      log.info(nome + ' conectado');
+      if (nome === 'admin') setTimeout(varrerLista, 15000);
+    }
+    if (u.connection === 'close') {
+      const cod = u.lastDisconnect && u.lastDisconnect.error && u.lastDisconnect.error.output && u.lastDisconnect.error.output.statusCode;
+      estado[nome] = 'desconectado (' + cod + ')';
+      if (cod === DisconnectReason.loggedOut) {
+        await avisar('❌ Vigia: o numero ' + nome.toUpperCase() + ' foi desconectado do WhatsApp. Vou pedir um novo codigo.');
+        try { fs.rmSync(pasta, { recursive: true, force: true }); } catch (e) {}
+      }
+      setTimeout(() => conectar(nome, numero).catch(e => log.error(e)), cod === DisconnectReason.loggedOut ? 5000 : 3000);
+    }
+  });
+
+  if (nome === 'vigia') sock.ev.on('messages.upsert', ({ messages }) => messages.forEach(m => tratar(m).catch(e => log.error(e))));
+  if (nome === 'admin') sock.ev.on('group-participants.update', (ev) => entrou(ev).catch(e => log.error(e)));
+}
+
+// metadados do grupo vistos pelo ADMIN (com cache de 10 min)
+const metaCache = new Map();
+async function meta(jid, forcar) {
+  const c = metaCache.get(jid);
+  if (!forcar && c && Date.now() - c.t < 600000) return c.m;
+  if (!S.admin || estado.admin !== 'conectado') return c ? c.m : null;
+  try { const m = await S.admin.groupMetadata(jid); metaCache.set(jid, { t: Date.now(), m }); return m; }
+  catch (e) { return null; } // admin nao esta nesse grupo
+}
+
+function souAdmin(m) {
+  return !!(m && (m.participants || []).some(p => p.admin && L.idsDoParticipante(p).includes(CFG.admin)));
+}
+
+function participanteNoGrupo(m, ids) {
+  return (m.participants || []).find(p => L.idsDoParticipante(p).some(i => ids.includes(i)));
+}
+
+const vistos = new Set();
+async function tratar(msg) {
+  const id = msg.key && msg.key.id;
+  if (!id || vistos.has(id)) return;
+  const jid = msg.key.remoteJid || '';
+  if (!jid.endsWith('@g.us')) return;
+  vistos.add(id); if (vistos.size > 5000) vistos.clear();
+
+  let m = await meta(jid);
+  let d = L.decidir(msg, m, CFG.meus);
+  if (d.agir) { m = await meta(jid, true); d = L.decidir(msg, m, CFG.meus); } // confirma com dados frescos
+  if (!d.agir) return;
+
+  estado.golpes++; estado.ultimo = new Date().toISOString();
+  const quem = d.remetente[0];
+  const res = [];
+  const p = participanteNoGrupo(m, d.remetente);
+  const alvo = (p && p.id) || msg.key.participant;
+
+  if (p && p.admin) return; // seguranca: nunca age contra um admin
+  if (!p) {
+    // nao achei o remetente na lista de membros (pode ser formato de id diferente): so aviso, nao removo ninguem
+    await avisar('🚨 Possivel golpe em ' + ((m && m.subject) || jid) + ' de +' + quem + ', mas nao achei esse numero na lista de membros, entao NAO agi. Mensagem: ' + L.texto(msg));
+    return;
+  }
+  if (CFG.modo === 'ativo' && souAdmin(m)) {
+    try { await S.admin.sendMessage(jid, { delete: { remoteJid: jid, fromMe: false, id, participant: msg.key.participant } }); res.push('🗑️ mensagem apagada'); }
+    catch (e) { res.push('⚠️ nao consegui apagar (' + String(e.message || e).slice(0, 60) + ')'); }
+    try { await S.admin.groupParticipantsUpdate(jid, [alvo], 'remove'); res.push('🚪 removido do grupo'); }
+    catch (e) { res.push('⚠️ nao consegui remover (' + String(e.message || e).slice(0, 60) + ')'); }
+    for (const s of [S.admin, S.vigia]) { try { await s.updateBlockStatus(alvo, 'block'); } catch (e) {} }
+    res.push('⛔ bloqueado');
+  } else if (CFG.modo !== 'ativo') res.push('🧪 MODO TESTE: so avisei, nao apaguei nem removi');
+  else res.push('⚠️ o numero admin nao e admin desse grupo: nao consegui agir');
+
+  addLista(d.remetente);
+  res.push('📛 na lista negra');
+  if (CFG.modo === 'ativo') removerDosOutros(d.remetente, jid).catch(() => {});
+
+  await avisar('🚨 GOLPE DETECTADO\n\nGrupo: ' + ((m && m.subject) || jid) + '\nNumero: +' + quem +
+    '\nMensagem: ' + L.texto(msg) + '\n\n' + res.join('\n') +
+    '\n\n👉 Denuncie o numero no WhatsApp (o robo nao consegue denunciar sozinho).');
+}
+
+// tira o golpista de todos os outros grupos onde o admin e admin
+async function removerDosOutros(ids, exceto) {
+  const todos = await S.admin.groupFetchAllParticipating();
+  for (const jid of Object.keys(todos)) {
+    if (jid === exceto) continue;
+    const m = todos[jid];
+    if (!souAdmin(m)) continue;
+    const p = participanteNoGrupo(m, ids.map(L.base));
+    if (p && !p.admin) { try { await S.admin.groupParticipantsUpdate(jid, [p.id], 'remove'); await avisar('🚪 Vigia: removi +' + L.base(p.id) + ' (lista negra) do grupo ' + m.subject); } catch (e) {} }
+  }
+}
+
+// alguem entrou: se estiver na lista negra, sai na hora
+async function entrou(ev) {
+  if (ev.action !== 'add' || CFG.modo !== 'ativo') return;
+  const ids = (ev.participants || []).map(x => typeof x === 'string' ? x : (x.id || x.phoneNumber || ''));
+  const ruins = ids.filter(i => L.naLista(lista, [i]));
+  if (!ruins.length) return;
+  const m = await meta(ev.id, true);
+  if (!souAdmin(m)) return;
+  try { await S.admin.groupParticipantsUpdate(ev.id, ruins, 'remove'); await avisar('🚪 Vigia: numero da lista negra tentou entrar em ' + ((m && m.subject) || ev.id) + ' e foi removido: +' + ruins.map(L.base).join(', +')); }
+  catch (e) { log.warn({ err: String(e) }, 'remover lista negra falhou'); }
+}
+
+// a cada 30 min confere se algum numero da lista negra esta nos grupos
+async function varrerLista() {
+  if (CFG.modo !== 'ativo' || !lista.length || estado.admin !== 'conectado') return;
+  try { await removerDosOutros(lista, null); } catch (e) { log.warn({ err: String(e) }, 'varredura falhou'); }
+}
+setInterval(varrerLista, 30 * 60000);
+
+// ---------- painel simples (Railway usa para saber se esta vivo) ----------
+http.createServer((req, res) => {
+  res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify({ ...estado, modo: CFG.modo, lista_negra: lista.length }));
+}).listen(process.env.PORT || 8080);
+
+(async () => {
+  if (!CFG.vigia || !CFG.admin) log.warn('Faltam VIGIA_NUMERO e/ou ADMIN_NUMERO');
+  await avisar('✅ Vigia dos grupos ligado (modo ' + CFG.modo.toUpperCase() + ').');
+  await conectar('admin', CFG.admin);
+  await conectar('vigia', CFG.vigia);
+})();
+process.on('unhandledRejection', e => log.error({ err: String(e) }, 'erro'));
