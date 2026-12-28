@@ -51,6 +51,16 @@ async function avisar(txt) {
   } catch (e) { log.warn({ err: String(e) }, 'telegram falhou'); }
 }
 
+async function avisarFoto(buf, legenda) {
+  if (!CFG.tg || !CFG.tgChat) { log.info(legenda); return; }
+  try {
+    const fd = new FormData();
+    fd.append('chat_id', CFG.tgChat); fd.append('caption', legenda);
+    fd.append('photo', new Blob([buf], { type: 'image/png' }), 'qr.png');
+    await fetch('https://api.telegram.org/bot' + CFG.tg + '/sendPhoto', { method: 'POST', body: fd });
+  } catch (e) { log.warn({ err: String(e) }, 'telegram foto falhou'); }
+}
+
 // ---------- conexoes ----------
 const S = { vigia: null, admin: null };
 const estado = { vigia: 'iniciando', admin: 'iniciando', golpes: 0, inicio: new Date().toISOString(), ultimo: null };
@@ -69,7 +79,17 @@ async function conectar(nome, numero) {
   S[nome] = sock;
   sock.ev.on('creds.update', saveCreds);
 
-  if (!state.creds.registered) {
+  const usarQR = nome === 'vigia' && String(process.env.VIGIA_QR || '1') === '1';
+  if (!state.creds.registered && usarQR) {
+    let ultimoQR = 0;
+    sock.ev.on('connection.update', async (u) => {
+      if (!u.qr || Date.now() - ultimoQR < 20000) return;
+      ultimoQR = Date.now();
+      estado[nome] = 'aguardando QR';
+      await avisarFoto(await require('qrcode').toBuffer(u.qr, { width: 600, margin: 2 }),
+        '📷 Vigia — conectar o chip VIGIA pelo QR:\nNo celular do chip: WhatsApp > ⋮ > Aparelhos conectados > Conectar aparelho e aponte a câmera para este QR (abra o Telegram no computador). Vale ~20 s; chega outro sozinho.');
+    });
+  } else if (!state.creds.registered) {
     if (!numero) { await avisar('⚠️ Vigia: falta o numero de ' + nome.toUpperCase() + ' nas variaveis.'); return; }
     setTimeout(async () => {
       try {

@@ -4,10 +4,16 @@
   "private": true,
   "description": "Vigia dos grupos de WhatsApp: apaga golpe postado por quem nao e admin, remove, bloqueia e poe na lista negra",
   "main": "index.js",
-  "engines": { "node": ">=20" },
-  "scripts": { "start": "node index.js", "test": "node test.js" },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "test": "node test.js"
+  },
   "dependencies": {
     "@whiskeysockets/baileys": "^6.7.18",
-    "pino": "^9.5.0"
+    "pino": "^9.5.0",
+    "qrcode": "^1.5.4"
   }
 }
