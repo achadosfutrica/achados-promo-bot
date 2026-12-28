@@ -1,0 +1,18 @@
+name: vigia-teste
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths: ["vigia-grupos/**"]
+jobs:
+  teste:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: vigia-grupos } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - name: carrega o modulo (sem conectar)
+        run: node -e "const B=require('@whiskeysockets/baileys'); const f=['useMultiFileAuthState','DisconnectReason','fetchLatestBaileysVersion','Browsers']; for (const k of f) if(!B[k]) throw new Error('falta '+k); if(!(B.default||B.makeWASocket)) throw new Error('falta makeWASocket'); console.log('baileys ok', require('@whiskeysockets/baileys/package.json').version)"
