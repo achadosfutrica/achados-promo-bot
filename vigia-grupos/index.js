@@ -89,7 +89,8 @@ async function conectar(nome, numero) {
       await avisarFoto(await require('qrcode').toBuffer(u.qr, { width: 600, margin: 2 }),
         '📷 Vigia — conectar o chip VIGIA pelo QR:\nNo celular do chip: WhatsApp > ⋮ > Aparelhos conectados > Conectar aparelho e aponte a câmera para este QR (abra o Telegram no computador). Vale ~20 s; chega outro sozinho.');
     });
-  } else if (!state.creds.registered) {
+  }
+  if (!state.creds.registered) {
     if (!numero) { await avisar('⚠️ Vigia: falta o numero de ' + nome.toUpperCase() + ' nas variaveis.'); return; }
     setTimeout(async () => {
       try {
