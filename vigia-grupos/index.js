@@ -272,17 +272,14 @@ async function tratarCore(msg) {
 
 // alerta no proprio grupo, pelo numero admin (no maximo 1 a cada 30 min por grupo)
 const ultimoAlerta = new Map();
-const TEXTO_ALERTA = process.env.ALERTA_TEXTO || ('⚠️ *ATENÇÃO!* ⚠️\n\nSó postamos pelo número do administrador:\n📲 *+55 17 98112-2524*\n\n' +
-  '👉 *Salve esse número.* Se a postagem vier de outro número, *não é nossa e pode ser golpe.*\n\n' +
-  '🚫 Uma falha do WhatsApp está deixando outras pessoas postarem no grupo. Essas mensagens de golpe *não aparecem para o administrador*.\n\n' +
-  'Viu uma mensagem de outro número? Não clique, não se cadastre e não faça Pix. Denuncie e bloqueie.\n\n💜 Equipe Achados Futrica');
+const TEXTO_ALERTA = process.env.ALERTA_TEXTO || ('⚠️ *ATENÇÃO: GOLPE APAGADO*\n\n' +
+  'A mensagem apagada acima foi um *ataque hacker*, feito por uma falha do WhatsApp que deixa terceiros postarem no grupo.\n\n' +
+  '❌ Não clique, não se cadastre e não faça Pix.\n✅ Só postamos pelo número do administrador: *+55 17 98112-2524*\n\n💜 Equipe Achados Futrica');
 async function alertarGrupo(jid) {
   if (Date.now() - (ultimoAlerta.get(jid) || 0) < 30 * 60000) return false;
   ultimoAlerta.set(jid, Date.now());
   try {
-    const img = path.join(__dirname, 'alerta.jpg');
-    if (fs.existsSync(img)) await S.admin.sendMessage(jid, { image: fs.readFileSync(img), caption: TEXTO_ALERTA });
-    else await S.admin.sendMessage(jid, { text: TEXTO_ALERTA });
+    await S.admin.sendMessage(jid, { text: TEXTO_ALERTA }); // so texto (imagem chegava como "Aguardando mensagem")
     return true;
   } catch (e) { log.warn({ err: String(e) }, 'alerta no grupo falhou'); return false; }
 }
