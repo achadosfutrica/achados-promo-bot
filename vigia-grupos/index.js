@@ -19,11 +19,13 @@ const CFG = {
   vigia: L.num(process.env.VIGIA_NUMERO),
   admin: L.num(process.env.ADMIN_NUMERO),
   meus: String(process.env.MEUS_NUMEROS || '').split(/[,;\s]+/).map(L.num).filter(Boolean),
-  modo: 'teste', // 29/12: TRAVADO em teste (so avisa) ate acertar os ids 'lid'. Era: String(process.env.MODO || 'ativo').toLowerCase(),
+  modo: String(process.env.MODO || 'ativo').toLowerCase(),
   tg: process.env.TG_TOKEN || '',
   tgChat: process.env.TG_CHAT || ''
 };
 CFG.meus.push(CFG.admin, CFG.vigia);
+// 29/12: outros numeros do Oscar e ids internos (lid) ja conhecidos
+CFG.meus.push('551731550050', '10304499011598', '13499937894476', '209856967528690');
 
 const log = P({ level: process.env.LOG_LEVEL || 'info' });
 const silencio = P({ level: 'silent' });
