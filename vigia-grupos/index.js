@@ -70,7 +70,7 @@ const S = { vigia: null, admin: null };
 const estado = { vigia: 'iniciando', admin: 'iniciando', golpes: 0, inicio: new Date().toISOString(), ultimo: null };
 
 async function conectar(nome, numero) {
-  const pasta = path.join(DATA, 'sessao_' + nome + (nome === 'vigia' ? '_v2' : ''));
+  const pasta = path.join(DATA, 'sessao_' + nome + (nome === 'vigia' ? (numero === '551731550051' ? '_v2' : '_' + numero) : ''));  // 29/12: cada chip vigia tem a sua sessao
   const { state, saveCreds } = await useMultiFileAuthState(pasta);
   let version;
   try { version = (await fetchLatestBaileysVersion()).version; } catch (e) { version = undefined; }
@@ -344,7 +344,7 @@ async function conferirGrupos() {
     const ga = await S.admin.groupFetchAllParticipating(), gv = await S.vigia.groupFetchAllParticipating();
     const faltam = Object.keys(ga).filter(j => souAdmin(ga[j]) && !gv[j]).map(j => ga[j].subject);
     const chave = faltam.sort().join('|');
-    if (chave && chave !== ultimaConferencia) await avisar('⚠️ Vigia: o chip vigia (17 3155-0051) NAO esta nestes grupos, entao golpe neles nao e visto:\n• ' + faltam.join('\n• ') + '\nAdicione o chip como membro comum.');
+    if (chave && chave !== ultimaConferencia) await avisar('⚠️ Vigia: o chip vigia (+' + CFG.vigia + ') NAO esta nestes grupos, entao golpe neles nao e visto:\n• ' + faltam.join('\n• ') + '\nAdicione o chip como membro comum.');
     ultimaConferencia = chave;
   } catch (e) { log.warn({ err: String(e) }, 'conferir grupos'); }
 }
