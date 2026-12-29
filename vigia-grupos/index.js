@@ -215,8 +215,8 @@ async function tratarCore(msg) {
   if ((p && L.idsDoParticipante(p).some(i => CFG.meus.includes(i))) || d.remetente.some(i => CFG.meus.includes(i))) return; // nunca contra os meus
   if (!msg.message) {
     // 29/12: mensagem que nao abre -> SO avisa (o robo confundiu o proprio chip vigia com golpista)
-    const k = 'cifra' + jid + quem;
-    if (Date.now() - (diag.get(k) || 0) > 30 * 60000) { diag.set(k, Date.now());
+    const k = 'cifra' + quem;   // 29/12: no maximo 1 aviso por numero a cada 24 h
+    if (Date.now() - (diag.get(k) || 0) > 24 * 3600000) { diag.set(k, Date.now());
       await avisar('🔎 Possivel golpe em ' + ((m && m.subject) || jid) + ' de +' + quem + ' (mensagem que o WhatsApp nao deixou abrir). NAO agi: confira no grupo.\n[ids: ' + d.remetente.join(',') + ' | membro: ' + (p ? L.idsDoParticipante(p).join(',') + (p.admin ? ' admin' : ' comum') : 'nao achado') + ']'); }
     estado.golpes--; return;
   }
