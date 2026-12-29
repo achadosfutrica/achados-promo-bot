@@ -19,7 +19,7 @@ const CFG = {
   vigia: L.num(process.env.VIGIA_NUMERO),
   admin: L.num(process.env.ADMIN_NUMERO),
   meus: String(process.env.MEUS_NUMEROS || '').split(/[,;\s]+/).map(L.num).filter(Boolean),
-  modo: String(process.env.MODO || 'ativo').toLowerCase(),
+  modo: 'teste', // 29/12: TRAVADO em teste (so avisa) ate acertar os ids 'lid'. Era: String(process.env.MODO || 'ativo').toLowerCase(),
   tg: process.env.TG_TOKEN || '',
   tgChat: process.env.TG_CHAT || ''
 };
@@ -111,6 +111,7 @@ async function conectar(nome, numero) {
       // 29/12: o proprio numero tambem aparece por um id "lid" (ex.: 10304499011598@lid). Conta como meu.
       try {
         const meusIds = [sock.user && sock.user.id, sock.user && sock.user.lid].filter(Boolean).map(L.base);
+        avisar('🆔 Vigia: ' + nome.toUpperCase() + ' conectado com os ids ' + meusIds.join(' / '));
         meusIds.forEach(i => { if (!CFG.meus.includes(i)) CFG.meus.push(i); });
         const antes = lista.length;
         lista = lista.filter(i => !CFG.meus.includes(i));
@@ -200,7 +201,7 @@ async function tratar(msg) {
     // 29/12: mensagem que nao abre -> SO avisa (o robo confundiu o proprio chip vigia com golpista)
     const k = 'cifra' + jid + quem;
     if (Date.now() - (diag.get(k) || 0) > 30 * 60000) { diag.set(k, Date.now());
-      await avisar('🔎 Possivel golpe em ' + ((m && m.subject) || jid) + ' de +' + quem + ' (mensagem que o WhatsApp nao deixou abrir). NAO agi: confira no grupo.'); }
+      await avisar('🔎 Possivel golpe em ' + ((m && m.subject) || jid) + ' de +' + quem + ' (mensagem que o WhatsApp nao deixou abrir). NAO agi: confira no grupo.\n[ids: ' + d.remetente.join(',') + ' | membro: ' + (p ? L.idsDoParticipante(p).join(',') + (p.admin ? ' admin' : ' comum') : 'nao achado') + ']'); }
     estado.golpes--; return;
   }
   if (!p) {
