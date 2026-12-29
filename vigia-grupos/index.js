@@ -331,3 +331,12 @@ http.createServer((req, res) => {
 })();
 process.on('unhandledRejection', e => log.error({ err: String(e) }, 'erro'));
 process.on('uncaughtException', e => log.error({ err: String(e && e.stack || e) }, 'erro nao tratado'));
+// 29/12: quando o Railway troca de versao ele manda SIGTERM. Sai limpo (codigo 0) para nao contar como "crash".
+let saindo = false;
+for (const sinal of ['SIGTERM', 'SIGINT']) process.on(sinal, () => {
+  if (saindo) return; saindo = true;
+  log.info('encerrando (' + sinal + ')');
+  try { if (S.admin) S.admin.ws && S.admin.ws.close(); } catch (e) {}
+  try { if (S.vigia) S.vigia.ws && S.vigia.ws.close(); } catch (e) {}
+  setTimeout(() => process.exit(0), 800);
+});
