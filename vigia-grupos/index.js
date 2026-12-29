@@ -146,7 +146,11 @@ async function conectar(nome, numero) {
     }
   });
 
-  if (nome === 'vigia') sock.ev.on('messages.upsert', ({ messages }) => messages.forEach(m => tratar(m).catch(e => log.error(e))));
+  if (nome === 'vigia') sock.ev.on('messages.upsert', ({ messages, type }) => messages.forEach(m => {
+    // 29/12: registra no log TODA mensagem de grupo que o vigia recebe (para saber se o golpe chega ate ele)
+    try { const k = m.key || {}; if ((k.remoteJid || '').endsWith('@g.us')) log.info({ rec: 1, g: k.remoteJid, de: k.participant, alt: k.participantAlt || k.participantPn, tipo: m.message ? Object.keys(m.message).join(',') : ('stub' + m.messageStubType), up: type }, 'msg grupo'); } catch (e) {}
+    tratar(m).catch(e => log.error(e));
+  }));
   if (nome === 'admin') sock.ev.on('group-participants.update', (ev) => entrou(ev).catch(e => log.error(e)));
   if (nome === 'vigia') sock.ev.on('group-participants.update', (ev) => { if (ev.action === 'add') registrarEntrada((ev.participants || []).flatMap(x => typeof x === 'string' ? [x] : [x.id, x.phoneNumber, x.lid]).filter(Boolean)); });
 }
