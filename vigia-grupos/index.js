@@ -113,7 +113,7 @@ async function conectar(nome, numero) {
       // 29/12: o proprio numero tambem aparece por um id "lid" (ex.: 10304499011598@lid). Conta como meu.
       try {
         const meusIds = [sock.user && sock.user.id, sock.user && sock.user.lid].filter(Boolean).map(L.base);
-        avisar('🆔 Vigia: ' + nome.toUpperCase() + ' conectado com os ids ' + meusIds.join(' / '));
+        log.info(nome + ' conectado com os ids ' + meusIds.join(' / ')); // 29/12: so no log (era aviso no Telegram)
         meusIds.forEach(i => { if (!CFG.meus.includes(i)) CFG.meus.push(i); });
         const antes = lista.length;
         lista = lista.filter(i => !CFG.meus.includes(i));
@@ -325,7 +325,7 @@ http.createServer((req, res) => {
 
 (async () => {
   if (!CFG.vigia || !CFG.admin) log.warn('Faltam VIGIA_NUMERO e/ou ADMIN_NUMERO');
-  await avisar('✅ Vigia dos grupos ligado (modo ' + CFG.modo.toUpperCase() + ').');
+  log.info('Vigia ligado (modo ' + CFG.modo + ')'); // 29/12: sem aviso no Telegram a cada reinicio
   await conectar('admin', CFG.admin);
   await conectar('vigia', CFG.vigia);
 })();
