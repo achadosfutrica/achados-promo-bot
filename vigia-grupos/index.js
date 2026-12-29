@@ -166,13 +166,27 @@ function participanteNoGrupo(m, ids) {
 
 const vistos = new Set();
 const diag = new Map();
+const cifradas = new Map();
+async function tratarFechada(msg) { msg._fechada = true; vistos.add(msg.key.id); return tratarCore(msg); }
 async function tratar(msg) {
   const id = msg.key && msg.key.id;
   if (!id || vistos.has(id)) return;
   const jid = msg.key.remoteJid || '';
   if (!jid.endsWith('@g.us')) return;
+  // 29/12: mensagem que ainda nao abriu (reacao de membro, chave atrasada...) NAO entra em 'vistos':
+  // o WhatsApp costuma mandar de novo ja aberta. So avisa se em 90 s ela continuar fechada.
+  if (!msg.message && msg.messageStubType === 2) {
+    if (cifradas.has(id)) return;
+    cifradas.set(id, Date.now());
+    setTimeout(() => { if (!vistos.has(id)) tratarFechada(msg).catch(e => log.error(e)); cifradas.delete(id); }, 90000);
+    return;
+  }
   vistos.add(id); if (vistos.size > 5000) vistos.clear();
+  return tratarCore(msg);
+}
 
+async function tratarCore(msg) {
+  const id = msg.key.id, jid = msg.key.remoteJid;
   let m = await meta(jid);
   if (!m && S.vigia) { try { m = await S.vigia.groupMetadata(jid); } catch (e) {} } // admin fora do grupo: usa a visao do vigia
   let d = L.decidir(msg, m, CFG.meus);
@@ -315,3 +329,4 @@ http.createServer((req, res) => {
   await conectar('vigia', CFG.vigia);
 })();
 process.on('unhandledRejection', e => log.error({ err: String(e) }, 'erro'));
+process.on('uncaughtException', e => log.error({ err: String(e && e.stack || e) }, 'erro nao tratado'));
