@@ -29,7 +29,10 @@ function conteudo(m) {
   return m;
 }
 
+// 29/12: mensagem que o vigia nao conseguiu abrir (CIPHERTEXT = stub 2) tambem conta: num grupo so de admins,
+// qualquer coisa enviada por quem nao e admin ja e o golpe, mesmo sem dar para ler o conteudo.
 function ePostagem(msg) {
+  if (msg && msg.messageStubType === 2 && !msg.message) return true;
   if (!msg || !msg.message || msg.messageStubType) return false;
   const c = conteudo(msg.message);
   const tipos = Object.keys(c || {}).filter(t => !IGNORAR.has(t));
@@ -37,6 +40,7 @@ function ePostagem(msg) {
 }
 
 function texto(msg) {
+  if (!msg.message) return '(mensagem que o WhatsApp nao deixou abrir)';
   const c = conteudo(msg.message) || {};
   return String(c.conversation || (c.extendedTextMessage && c.extendedTextMessage.text) ||
     (c.imageMessage && c.imageMessage.caption) || (c.videoMessage && c.videoMessage.caption) ||

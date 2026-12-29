@@ -125,6 +125,7 @@ async function conectar(nome, numero) {
         try { fs.rmSync(pasta, { recursive: true, force: true }); } catch (e) {}
       }
       setTimeout(() => conectar(nome, numero).catch(e => log.error(e)), cod === DisconnectReason.loggedOut ? 5000 : 3000);
+      setTimeout(() => { if (estado[nome] !== 'conectado') avisar('⚠️ Vigia: o numero ' + nome.toUpperCase() + ' esta sem conexao ha 3 min (' + estado[nome] + ').'); }, 180000);
     }
   });
 
@@ -151,6 +152,7 @@ function participanteNoGrupo(m, ids) {
 }
 
 const vistos = new Set();
+const diag = new Map();
 async function tratar(msg) {
   const id = msg.key && msg.key.id;
   if (!id || vistos.has(id)) return;
@@ -159,9 +161,20 @@ async function tratar(msg) {
   vistos.add(id); if (vistos.size > 5000) vistos.clear();
 
   let m = await meta(jid);
+  if (!m && S.vigia) { try { m = await S.vigia.groupMetadata(jid); } catch (e) {} } // admin fora do grupo: usa a visao do vigia
   let d = L.decidir(msg, m, CFG.meus);
-  if (d.agir) { m = await meta(jid, true); d = L.decidir(msg, m, CFG.meus); } // confirma com dados frescos
-  if (!d.agir) return;
+  if (d.agir) { const f = await meta(jid, true); if (f) m = f; d = L.decidir(msg, m, CFG.meus); } // confirma com dados frescos
+  if (!d.agir) {
+    // diagnostico: avisa (no maximo 1x a cada 15 min por motivo) quando ignora algo suspeito
+    const rem = L.idsDoRemetente(msg);
+    const meu = rem.some(r => CFG.meus.includes(r));
+    if (!meu && !msg.key.fromMe && ['grupo nao monitorado', 'sem remetente'].includes(d.motivo)) {
+      const k = d.motivo + jid;
+      if (Date.now() - (diag.get(k) || 0) > 15 * 60000) { diag.set(k, Date.now());
+        await avisar('🔎 Vigia (diagnostico): ignorei uma mensagem em ' + ((m && m.subject) || jid) + ' de +' + (rem[0] || '?') + ' — motivo: ' + d.motivo + '. Me mande este aviso.'); }
+    }
+    return;
+  }
 
   estado.golpes++; estado.ultimo = new Date().toISOString();
   const quem = d.remetente[0];

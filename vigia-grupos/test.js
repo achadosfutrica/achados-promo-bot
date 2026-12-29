@@ -21,4 +21,6 @@ a.equal(L.decidir(msg('5519988341047@s.whatsapp.net', txt), null, []).agir, fals
 a.equal(L.decidir(Object.assign(msg('5519988341047@s.whatsapp.net', txt), { key: { remoteJid: '1@g.us', id: 'Y', participant: 'z', fromMe: true } }), meta, []).agir, false, 'fromMe');
 a.equal(L.naLista(['5519988341047'], ['5519988341047@s.whatsapp.net']), true);
 a.equal(L.texto(msg('x', { imageMessage: { caption: 'Cupom 96%' } })), 'Cupom 96%');
+a.equal(L.decidir(msg('5519988341047@s.whatsapp.net', null, { messageStubType: 2 }), meta, []).agir, true, 'ciphertext de nao admin');
+a.equal(L.decidir(msg('5517981122524@s.whatsapp.net', null, { messageStubType: 2 }), meta, []).agir, false, 'ciphertext de admin');
 console.log('todos os testes passaram');
