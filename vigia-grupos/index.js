@@ -70,6 +70,7 @@ const S = { vigia: null, admin: null };
 const estado = { vigia: 'iniciando', admin: 'iniciando', golpes: 0, inicio: new Date().toISOString(), ultimo: null };
 
 const ultimoCodigo = {};
+const qrEnviado = {};
 async function conectar(nome, numero) {
   const pasta = path.join(DATA, 'sessao_' + nome + (nome === 'vigia' ? (numero === '551731550051' ? '_v2' : '_' + numero) : ''));  // 29/12: cada chip vigia tem a sua sessao
   const { state, saveCreds } = await useMultiFileAuthState(pasta);
@@ -86,16 +87,16 @@ async function conectar(nome, numero) {
 
   const usarQR = nome === 'vigia' && String(process.env.VIGIA_QR || '0') === '1';
   if (!state.creds.registered && usarQR) {
-    let ultimoQR = 0;
     sock.ev.on('connection.update', async (u) => {
-      if (!u.qr || Date.now() - ultimoQR < 20000) return;
-      ultimoQR = Date.now();
+      // 29/12: QR enviado UMA unica vez por execucao (pedido do dono)
+      if (!u.qr || qrEnviado[nome]) return;
+      qrEnviado[nome] = true;
       estado[nome] = 'aguardando QR';
       await avisarFoto(await require('qrcode').toBuffer(u.qr, { width: 600, margin: 2 }),
-        '📷 Vigia — conectar o chip VIGIA pelo QR:\nNo celular do chip: WhatsApp > ⋮ > Aparelhos conectados > Conectar aparelho e aponte a câmera para este QR (abra o Telegram no computador). Vale ~20 s; chega outro sozinho.');
+        '📷 Vigia — conectar o chip VIGIA pelo QR:\nNo celular do chip: WhatsApp > ⋮ > Aparelhos conectados > Conectar aparelho e aponte a câmera para este QR (abra o Telegram no computador). Vale cerca de 1 minuto. Este QR e enviado UMA vez so.');
     });
   }
-  if (!state.creds.registered) {
+  if (!state.creds.registered && !usarQR) {
     if (!numero) { await avisar('⚠️ Vigia: falta o numero de ' + nome.toUpperCase() + ' nas variaveis.'); return; }
     setTimeout(async () => {
       try {
