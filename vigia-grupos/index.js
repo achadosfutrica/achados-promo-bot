@@ -366,7 +366,9 @@ http.createServer((req, res) => {
   if (!CFG.vigia || !CFG.admin) log.warn('Faltam VIGIA_NUMERO e/ou ADMIN_NUMERO');
   log.info('Vigia ligado (modo ' + CFG.modo + ')'); // 29/12: sem aviso no Telegram a cada reinicio
   await conectar('admin', CFG.admin);
-  await conectar('vigia', CFG.vigia);
+  // 29/12: VIGIA_PAUSADO=1 deixa o chip vigia desligado (sem pedir codigo) ate o dono pedir
+  if (String(process.env.VIGIA_PAUSADO || '0') === '1') log.info('chip vigia pausado (VIGIA_PAUSADO=1)');
+  else await conectar('vigia', CFG.vigia);
 })();
 process.on('unhandledRejection', e => log.error({ err: String(e) }, 'erro'));
 process.on('uncaughtException', e => log.error({ err: String(e && e.stack || e) }, 'erro nao tratado'));
