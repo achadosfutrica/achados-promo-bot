@@ -36,7 +36,7 @@ const LISTA = path.join(DATA, 'lista_negra.json');
 let lista = [];
 try { lista = JSON.parse(fs.readFileSync(LISTA, 'utf8')); } catch (e) { lista = []; }
 // 29/12: golpistas do PlayStation (Eletro 28/12 e G 29/12)
-['5516982147552', '5512981623289', '573011373892'].forEach(i => { if (!lista.includes(i)) lista.push(i); });
+['5516982147552', '5512981623289', '573011373892', '558399134183'].forEach(i => { if (!lista.includes(i)) lista.push(i); });
 function addLista(ids) {
   let mudou = false;
   ids.map(L.base).filter(i => i && !CFG.meus.includes(i)).forEach(i => { if (!lista.includes(i)) { lista.push(i); mudou = true; } });
@@ -74,6 +74,14 @@ async function avisarFoto(buf, legenda) {
     const r = await fetch('https://api.telegram.org/bot' + CFG.tg + '/sendPhoto', { method: 'POST', body: fd });
     log.info('telegram foto: status ' + r.status); // 29/12: registra se o Telegram aceitou a foto
   } catch (e) { log.warn({ err: semToken(e) }, 'telegram foto falhou'); }
+}
+
+// a biblioteca fica muda, exceto falha ao abrir mensagem (para saber o motivo)
+function ouvidor(nome) {
+  const nada = () => {}, l = { level: 'error', trace: nada, debug: nada, info: nada, warn: nada, fatal: nada };
+  l.child = () => l;
+  l.error = (o, txt) => { try { if (/decrypt|handling message|processing message/.test(String(txt || ''))) { const e = o && (o.err || o.error); log.warn({ por: nome, id: o && o.key && o.key.id, de: o && o.key && o.key.participant, motivo: String((e && e.message) || e).slice(0, 120) }, 'biblioteca nao abriu'); } } catch (x) {} };
+  return l;
 }
 
 // ---------- conexoes ----------
@@ -137,7 +145,7 @@ async function conectar(nome, numero) {
   let version;
   try { version = (await Promise.race([fetchLatestBaileysVersion({ timeout: 8000 }), dormir(10000).then(() => ({}))])).version; } catch (e) { version = undefined; }
   const sock = makeWASocket({
-    ...(version ? { version } : {}), auth: state, logger: silencio,
+    ...(version ? { version } : {}), auth: state, logger: ouvidor(nome),
     browser: Browsers.macOS('Chrome'),
     markOnlineOnConnect: false, syncFullHistory: false, generateHighQualityLinkPreview: false,
     shouldSyncHistoryMessage: () => false
@@ -209,9 +217,10 @@ async function conectar(nome, numero) {
   // qualquer mudanca no grupo descarta os dados guardados (quem e admin, se so admin posta)
   sock.ev.on('groups.update', l => (l || []).forEach(g => { if (g && g.id && !g.participants) metaCache.delete(g.id); }));
   sock.ev.on('group-participants.update', ev => metaCache.delete(ev.id));
-  if (nome === 'vigia') sock.ws.on('CB:message', node => { try { anotarTipo(node); } catch (e) {} });
+  sock.ws.on('CB:message', node => { try { anotarTipo(node); escutarBruta(nome, node); } catch (e) { log.warn({ err: String(e) }, 'envelope'); } });
   if (nome === 'vigia') sock.ev.on('messages.upsert', ({ messages, type }) => messages.forEach(m => {
     // 29/12: registra no log TODA mensagem de grupo que o vigia recebe (para saber se o golpe chega ate ele)
+    if (m.key && m.key.id) marcar(chegou, m.key.id);
     try { const k = m.key || {}; if ((k.remoteJid || '').endsWith('@g.us')) log.info({ rec: 1, g: k.remoteJid, de: k.participant, alt: k.participantAlt || k.participantPn, tipo: m.message ? Object.keys(m.message).join(',') : ('stub' + m.messageStubType), up: type }, 'msg grupo'); } catch (e) {}
     tratar(m).catch(e => log.error(e));
   }));
@@ -271,6 +280,27 @@ function anotarTipo(node) {
   const voto = filhos.some(c => c && c.tag === 'meta' && c.attrs && c.attrs.polltype === 'vote');
   tiposEnvelope.set(a.id, a.type === 'reaction' ? 'reacao' : voto ? 'voto' : 'outro');
   if (tiposEnvelope.size > 3000) tiposEnvelope.delete(tiposEnvelope.keys().next().value);
+}
+
+// 29/12 (golpe das 10:31): a biblioteca DESCARTA em silencio mensagens que nao abre (chave repetida/ausente, tipo msmsg):
+// confirma o recebimento e nao avisa ninguem. Por isso o robo escuta o envelope bruto, antes desse descarte.
+// Se o envelope chegou e a mensagem nao apareceu em alguns segundos, ela e tratada como mensagem fechada.
+const chegou = new Set();
+function escutarBruta(nome, node) {
+  const a = (node && node.attrs) || {};
+  if (!a.id || !a.participant || !String(a.from || '').endsWith('@g.us')) return;
+  const quem = [a.participant, a.participant_pn, a.participant_lid].filter(Boolean);
+  if (quem.map(L.base).some(i => CFG.meus.includes(i))) return;
+  const filhos = Array.isArray(node.content) ? node.content : [];
+  const encs = filhos.filter(c => c && (c.tag === 'enc' || c.tag === 'unavailable')).map(c => (c.tag === 'enc' ? (c.attrs || {}).type : 'indisponivel')).join('+');
+  log.info({ bruta: 1, por: nome, id: a.id, g: a.from, de: a.participant, alt: a.participant_pn, tipo: a.type, enc: encs, edit: a.edit }, 'envelope de membro');
+  if (a.edit || ['reacao', 'voto'].includes(tiposEnvelope.get(a.id))) return; // edicao/apagar da propria pessoa, reacao e voto
+  setTimeout(() => {
+    if (vistos.has(a.id) || chegou.has(a.id)) return; // apareceu pelo caminho normal
+    log.warn({ id: a.id, g: a.from, de: a.participant, enc: encs }, 'mensagem descartada pela biblioteca: tratando pelo envelope');
+    tratar({ key: { remoteJid: a.from, fromMe: false, id: a.id, participant: a.participant, participantPn: a.participant_pn, participantLid: a.participant_lid },
+      messageTimestamp: +a.t || undefined, messageStubType: 2 }).catch(e => log.error({ err: String(e) }, 'tratar envelope'));
+  }, a.offline ? 30000 : 4000);
 }
 
 const fechadasAvisadas = new Set();
