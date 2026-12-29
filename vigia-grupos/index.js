@@ -35,6 +35,8 @@ fs.mkdirSync(DATA, { recursive: true });
 const LISTA = path.join(DATA, 'lista_negra.json');
 let lista = [];
 try { lista = JSON.parse(fs.readFileSync(LISTA, 'utf8')); } catch (e) { lista = []; }
+// 29/12: golpistas do PlayStation (Eletro 28/12 e G 29/12)
+['5516982147552', '5512981623289'].forEach(i => { if (!lista.includes(i)) lista.push(i); });
 function addLista(ids) {
   let mudou = false;
   ids.map(L.base).filter(Boolean).forEach(i => { if (!lista.includes(i)) { lista.push(i); mudou = true; } });
@@ -146,6 +148,7 @@ async function conectar(nome, numero) {
 
   if (nome === 'vigia') sock.ev.on('messages.upsert', ({ messages }) => messages.forEach(m => tratar(m).catch(e => log.error(e))));
   if (nome === 'admin') sock.ev.on('group-participants.update', (ev) => entrou(ev).catch(e => log.error(e)));
+  if (nome === 'vigia') sock.ev.on('group-participants.update', (ev) => { if (ev.action === 'add') registrarEntrada((ev.participants || []).flatMap(x => typeof x === 'string' ? [x] : [x.id, x.phoneNumber, x.lid]).filter(Boolean)); });
 }
 
 // metadados do grupo vistos pelo ADMIN (com cache de 10 min)
@@ -180,6 +183,7 @@ async function tratar(msg) {
   // 29/12: mensagem que ainda nao abriu (reacao de membro, chave atrasada...) NAO entra em 'vistos':
   // o WhatsApp costuma mandar de novo ja aberta. So avisa se em 90 s ela continuar fechada.
   if (!msg.message && msg.messageStubType === 2) {
+    if (entrouHaPouco(L.idsDoRemetente(msg))) { vistos.add(id); msg._recente = true; return tratarCore(msg); }
     if (cifradas.has(id)) return;
     cifradas.set(id, Date.now());
     setTimeout(() => { if (!vistos.has(id)) tratarFechada(msg).catch(e => log.error(e)); cifradas.delete(id); }, 90000);
@@ -215,7 +219,7 @@ async function tratarCore(msg) {
 
   if (p && p.admin) return; // seguranca: nunca age contra um admin
   if ((p && L.idsDoParticipante(p).some(i => CFG.meus.includes(i))) || d.remetente.some(i => CFG.meus.includes(i))) return; // nunca contra os meus
-  if (!msg.message) {
+  if (!msg.message && !msg._recente) {
     // 29/12: mensagem que nao abre -> SO avisa (o robo confundiu o proprio chip vigia com golpista)
     const k = 'cifra' + quem;   // 29/12: no maximo 1 aviso por numero a cada 24 h
     if (Date.now() - (diag.get(k) || 0) > 24 * 3600000) { diag.set(k, Date.now()); salvarDiag();
@@ -299,7 +303,18 @@ async function removerDosOutros(ids, exceto) {
 }
 
 // alguem entrou: se estiver na lista negra, sai na hora
+// 29/12 (aprovado pelo Oscar, janela de 2 h): quem ENTROU ha pouco. Os golpistas entram pelo link e postam em minutos.
+const JANELA_ENTRADA_H = 2;
+const ENTR = path.join(DATA, 'entradas.json');
+const entradas = new Map((() => { try { return Object.entries(JSON.parse(fs.readFileSync(ENTR, 'utf8'))); } catch (e) { return []; } })());
+function registrarEntrada(ids) {
+  const ag = Date.now(); ids.map(L.base).filter(Boolean).forEach(i => entradas.set(i, ag));
+  try { const o = {}; entradas.forEach((v, k) => { if (ag - v < 86400000) o[k] = v; }); fs.writeFileSync(ENTR, JSON.stringify(o)); } catch (e) {}
+}
+function entrouHaPouco(ids) { return ids.map(L.base).some(i => entradas.has(i) && Date.now() - entradas.get(i) < JANELA_ENTRADA_H * 3600000); }
+
 async function entrou(ev) {
+  if (ev.action === 'add') registrarEntrada((ev.participants || []).flatMap(x => typeof x === 'string' ? [x] : [x.id, x.phoneNumber, x.lid]).filter(Boolean));
   if (ev.action !== 'add' || CFG.modo !== 'ativo') return;
   const ids = (ev.participants || []).map(x => typeof x === 'string' ? x : (x.id || x.phoneNumber || ''));
   const ruins = ids.filter(i => L.naLista(lista, [i]));
