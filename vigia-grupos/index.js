@@ -332,6 +332,21 @@ async function varrerLista() {
 }
 setInterval(varrerLista, 30 * 60000);
 
+// 29/12: confere se o chip vigia esta em todos os grupos do admin (sem ele, o golpe nao e visto)
+let ultimaConferencia = '';
+async function conferirGrupos() {
+  if (estado.admin !== 'conectado' || estado.vigia !== 'conectado') return;
+  try {
+    const ga = await S.admin.groupFetchAllParticipating(), gv = await S.vigia.groupFetchAllParticipating();
+    const faltam = Object.keys(ga).filter(j => souAdmin(ga[j]) && !gv[j]).map(j => ga[j].subject);
+    const chave = faltam.sort().join('|');
+    if (chave && chave !== ultimaConferencia) await avisar('⚠️ Vigia: o chip vigia (17 3155-0051) NAO esta nestes grupos, entao golpe neles nao e visto:\n• ' + faltam.join('\n• ') + '\nAdicione o chip como membro comum.');
+    ultimaConferencia = chave;
+  } catch (e) { log.warn({ err: String(e) }, 'conferir grupos'); }
+}
+setTimeout(conferirGrupos, 90000);
+setInterval(conferirGrupos, 6 * 3600000);
+
 // ---------- painel simples (Railway usa para saber se esta vivo) ----------
 http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
