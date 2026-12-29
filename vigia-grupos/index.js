@@ -186,7 +186,7 @@ async function conectar(nome, numero) {
       log.info(nome + ' conectado');
       gravando.then(() => guardarCopia(pasta));
       setTimeout(() => desbloquearMeus(nome, sock), 20000);
-      if (nome === 'admin') { setTimeout(varrerLista, 15000); setTimeout(rebaixarPendentes, 10000); }
+      if (nome === 'admin') { setTimeout(varrerLista, 5000); setTimeout(rebaixarPendentes, 10000); }
       setTimeout(conferirGrupos, 60000);
     }
     if (u.connection === 'close') {
@@ -224,6 +224,7 @@ async function conectar(nome, numero) {
     try { const k = m.key || {}; if ((k.remoteJid || '').endsWith('@g.us')) log.info({ rec: 1, g: k.remoteJid, de: k.participant, alt: k.participantAlt || k.participantPn, tipo: m.message ? Object.keys(m.message).join(',') : ('stub' + m.messageStubType), up: type }, 'msg grupo'); } catch (e) {}
     tratar(m).catch(e => log.error(e));
   }));
+  if (nome === 'admin') sock.ev.on('messages.upsert', ({ messages }) => messages.forEach(m => { try { olharPeloAdmin(m); } catch (e) {} }));
   if (nome === 'admin') sock.ev.on('group-participants.update', (ev) => entrou(ev).catch(e => log.error(e)));
   if (nome === 'vigia') sock.ev.on('group-participants.update', (ev) => { if (ev.action === 'add') registrarEntrada((ev.participants || []).flatMap(x => typeof x === 'string' ? [x] : [x.id, x.phoneNumber, x.lid]).filter(Boolean)); });
 }
@@ -285,10 +286,20 @@ function anotarTipo(node) {
 // 29/12 (golpe das 10:31): a biblioteca DESCARTA em silencio mensagens que nao abre (chave repetida/ausente, tipo msmsg):
 // confirma o recebimento e nao avisa ninguem. Por isso o robo escuta o envelope bruto, antes desse descarte.
 // Se o envelope chegou e a mensagem nao apareceu em alguns segundos, ela e tratada como mensagem fechada.
+// So nos MEUS grupos (98112 admin e so admins postam): o 98112 participa de outros grupos, que nao sao da conta do robo.
 const chegou = new Set();
+const vigiados = new Set();
+function anotarVigiados(todos) { vigiados.clear(); Object.keys(todos || {}).forEach(j => { if (todos[j].announce && souAdmin(todos[j])) vigiados.add(j); }); }
+// segundo olho: se o 98112 receber de um nao-admin algo que o chip vigia nao tratou, trata tambem
+function olharPeloAdmin(m) {
+  const k = (m && m.key) || {};
+  if (!k.id || k.fromMe || !vigiados.has(k.remoteJid) || L.idsDoRemetente(m).some(i => CFG.meus.includes(i))) return;
+  marcar(chegou, k.id);
+  setTimeout(() => { if (!vistos.has(k.id)) tratar(m).catch(e => log.error({ err: String(e) }, 'tratar pelo admin')); }, 3000);
+}
 function escutarBruta(nome, node) {
   const a = (node && node.attrs) || {};
-  if (!a.id || !a.participant || !String(a.from || '').endsWith('@g.us')) return;
+  if (!a.id || !a.participant || !vigiados.has(a.from)) return;
   const quem = [a.participant, a.participant_pn, a.participant_lid].filter(Boolean);
   if (quem.map(L.base).some(i => CFG.meus.includes(i))) return;
   const filhos = Array.isArray(node.content) ? node.content : [];
@@ -492,7 +503,7 @@ async function alertarGrupo(jid) {
 // tira o golpista de todos os outros grupos onde o admin e admin
 async function removerDosOutros(ids, exceto) {
   const todos = await S.admin.groupFetchAllParticipating();
-  Object.values(todos).forEach(aprenderDoGrupo);
+  Object.values(todos).forEach(aprenderDoGrupo); anotarVigiados(todos);
   const ruins = ids.map(L.base).filter(i => i && !CFG.meus.includes(i));
   for (const jid of Object.keys(todos)) {
     if (jid === exceto) continue;
@@ -553,7 +564,7 @@ async function conferirGrupos() {
   conferindo = true; // as duas conexoes pedem a conferencia juntas: faz uma so (senao o aviso sai dobrado)
   try {
     const ga = await S.admin.groupFetchAllParticipating(), gv = await S.vigia.groupFetchAllParticipating();
-    Object.values(ga).forEach(aprenderDoGrupo);
+    Object.values(ga).forEach(aprenderDoGrupo); anotarVigiados(ga);
     const meusGrupos = Object.keys(ga).filter(j => souAdmin(ga[j]));
     const faltam = meusGrupos.filter(j => !gv[j] && !dispensado(ga[j])).map(j => ga[j].subject);
     // chip vigia como admin nao enxerga o golpe (o WhatsApp esconde dos admins)
