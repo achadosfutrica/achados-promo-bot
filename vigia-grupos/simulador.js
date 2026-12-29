@@ -5,7 +5,7 @@ const V=100, st=setTimeout, si=setInterval; global.setTimeout=(f,ms,...a)=>st(f,
 const real=Date.now.bind(Date), t0=real(); Date.now=()=>t0+(real()-t0)*V; const zz=ms=>new Promise(r=>st(r,ms/V));
 const data=fs.mkdtempSync(os.tmpdir()+'/vig'); 
 Object.assign(process.env,{DATA_DIR:data,VIGIA_NUMERO:'551731550050',ADMIN_NUMERO:'5517981122524',MEUS_NUMEROS:'5517997923666',TG_TOKEN:'SEGREDO',TG_CHAT:'1',MODO:'ativo',VIGIA_QR:'1',LOG_LEVEL:'error',PORT:'0'});
-const DOIS=cenario.startsWith('dois_'); if(DOIS)process.env.VIGIA2_ATIVO='1'; // sem isto o 0051 fica desligado
+const DOIS=cenario.startsWith('dois_'); if(!DOIS)process.env.VIGIA2_ATIVO='0'; // nos outros cenarios o 0051 fica desligado
 const NUM={admin:'5517981122524',vigia:'551731550050',vigia2:'551731550051'};
 const tg=[]; global.fetch=async(u,o)=>{ await new Promise(r=>st(r,8)); tg.push(o.body instanceof FormData?'FOTO '+o.body.get('caption').slice(0,30):JSON.parse(o.body).text); return {ok:true,status:200,json:async()=>({})}; };
 const pn=n=>n+'@s.whatsapp.net', G='1@g.us', G2='2@g.us';

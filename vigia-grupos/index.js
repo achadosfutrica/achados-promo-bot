@@ -25,9 +25,9 @@ const CFG = {
   tgChat: process.env.TG_CHAT || ''
 };
 CFG.meus.push(CFG.admin, CFG.vigia, CFG.vigia2);
-// 29/12: SEGUNDO CHIP VIGIA (0051). Vem DESLIGADO: so liga com a variavel VIGIA2_ATIVO=1 no Railway.
+// 29/12: SEGUNDO CHIP VIGIA (0051). LIGADO em 29/12 a pedido do dono. Para desligar: variavel VIGIA2_ATIVO=0 no Railway.
 // Os dois sao membros comuns e veem as mesmas mensagens; o primeiro que receber o golpe aciona, o outro nao repete.
-const ativo2 = String(process.env.VIGIA2_ATIVO || '0') === '1' && CFG.vigia2 !== CFG.vigia;
+const ativo2 = String(process.env.VIGIA2_ATIVO || '1') === '1' && CFG.vigia2 !== CFG.vigia;
 const VIGIAS = ativo2 ? ['vigia', 'vigia2'] : ['vigia'];
 const ehVigia = nome => nome === 'vigia' || nome === 'vigia2';
 const rotulo = nome => nome === 'vigia2' ? 'VIGIA 2 (' + CFG.vigia2.slice(-4) + ')' : nome.toUpperCase();
