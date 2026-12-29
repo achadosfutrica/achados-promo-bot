@@ -17,13 +17,21 @@ const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Brow
 const DATA = process.env.DATA_DIR || '/data';
 const CFG = {
   vigia: L.num(process.env.VIGIA_NUMERO),
+  vigia2: L.num(process.env.VIGIA2_NUMERO || '551731550051'),
   admin: L.num(process.env.ADMIN_NUMERO),
   meus: String(process.env.MEUS_NUMEROS || '').split(/[,;\s]+/).map(L.num).filter(Boolean),
   modo: String(process.env.MODO || 'ativo').toLowerCase(),
   tg: process.env.TG_TOKEN || '',
   tgChat: process.env.TG_CHAT || ''
 };
-CFG.meus.push(CFG.admin, CFG.vigia);
+CFG.meus.push(CFG.admin, CFG.vigia, CFG.vigia2);
+// 29/12: SEGUNDO CHIP VIGIA (0051). Vem DESLIGADO: so liga com a variavel VIGIA2_ATIVO=1 no Railway.
+// Os dois sao membros comuns e veem as mesmas mensagens; o primeiro que receber o golpe aciona, o outro nao repete.
+const ativo2 = String(process.env.VIGIA2_ATIVO || '0') === '1' && CFG.vigia2 !== CFG.vigia;
+const VIGIAS = ativo2 ? ['vigia', 'vigia2'] : ['vigia'];
+const ehVigia = nome => nome === 'vigia' || nome === 'vigia2';
+const rotulo = nome => nome === 'vigia2' ? 'VIGIA 2 (' + CFG.vigia2.slice(-4) + ')' : nome.toUpperCase();
+const outroVigiando = nome => VIGIAS.some(n => n !== nome && estado[n] === 'conectado');
 // 29/12: outros numeros do Oscar e ids internos (lid) ja conhecidos
 CFG.meus.push('551731550050', '10304499011598', '13499937894476', '209856967528690');
 
@@ -86,19 +94,20 @@ function ouvidor(nome) {
 
 // ---------- conexoes ----------
 const pausado = String(process.env.VIGIA_PAUSADO || '0') === '1';
-const S = { vigia: null, admin: null };
+const S = { vigia: null, vigia2: null, admin: null };
 const estado = { vigia: 'iniciando', admin: 'iniciando', golpes: 0, inicio: new Date().toISOString(), ultimo: null };
 
 // 29/12: "pareado" = o WhatsApp confirmou o aparelho (creds.account). NAO usar creds.registered: a biblioteca so liga
 // esse campo no pareamento por CODIGO; no pareamento por QR ele fica false para sempre (a queda passava em silencio).
 const pareado = c => !!(c && c.me && c.me.id && (c.account || /:\d+@/.test(c.me.id)));
-const usaQR = nome => nome === 'vigia' && String(process.env.VIGIA_QR || '0') === '1';
+const usaQR = nome => ehVigia(nome) && String(process.env[nome === 'vigia2' ? 'VIGIA2_QR' : 'VIGIA_QR'] || '0') === '1';
 function pastaDe(nome, numero) {
+  if (nome === 'vigia2') return path.join(DATA, 'sessao_vigia' + (numero === '551731550051' ? '_v2' : '_' + numero)) + (usaQR(nome) ? '_qr' : ''); // sessao que o 0051 ja usava
   // cada chip vigia tem a sua sessao; no modo QR usa a sessao "_qr"
   return path.join(DATA, 'sessao_' + nome + (nome === 'vigia' ? (numero === '551731550051' ? '_v2' : '_' + numero) : '')) + (usaQR(nome) ? '_qr' : '');
 }
 const conviteEnviado = {};  // QR ou codigo: no maximo 1 por execucao (pedido do dono)
-const falhas = { admin: 0, vigia: 0 }, recusas = { admin: 0, vigia: 0 }, agendado = {}, tentando = {}, nascimento = {};
+const falhas = { admin: 0, vigia: 0, vigia2: 0 }, recusas = { admin: 0, vigia: 0, vigia2: 0 }, agendado = {}, tentando = {}, nascimento = {};
 let saindo = false;
 
 // copia de seguranca da chave: se o arquivo ficar cortado (desligou no meio da gravacao), volta a ultima copia boa
@@ -142,6 +151,11 @@ async function conectar(nome, numero) {
     fs.renameSync(pasta, pasta + '_incompleta'); // guarda, nao apaga
     return conectar(nome, numero);
   }
+  if (nome === 'vigia2' && !pareado(state.creds) && !usaQR(nome)) { // sem conexao guardada: nao manda codigo sozinho
+    estado[nome] = 'esperando pareamento'; queda[nome].avisou = true;
+    await avisar('⚠️ Vigia: o ' + rotulo(nome) + ' esta ligado, mas a conexao dele nao vale mais. Me peca o QR para conectar de novo.');
+    return;
+  }
   let version;
   try { version = (await Promise.race([fetchLatestBaileysVersion({ timeout: 8000 }), dormir(10000).then(() => ({}))])).version; } catch (e) { version = undefined; }
   const sock = makeWASocket({
@@ -165,11 +179,11 @@ async function conectar(nome, numero) {
           log.info(nome + ': QR recebido do WhatsApp, enviando ao Telegram');
           estado[nome] = 'aguardando QR';
           await avisarFoto(await require('qrcode').toBuffer(u.qr, { width: 600, margin: 2 }),
-            '📷 Vigia — conectar o chip VIGIA pelo QR:\nNo celular do chip: WhatsApp > ⋮ > Aparelhos conectados > Conectar aparelho e aponte a câmera para este QR (abra o Telegram no computador). Vale cerca de 1 minuto. Este QR e enviado UMA vez so.');
+            '📷 Vigia — conectar o chip ' + rotulo(nome) + ' pelo QR:\nNo celular do chip: WhatsApp > ⋮ > Aparelhos conectados > Conectar aparelho e aponte a câmera para este QR (abra o Telegram no computador). Vale cerca de 1 minuto. Este QR e enviado UMA vez so.');
         } else {
           const cod = await sock.requestPairingCode(numero);
           estado[nome] = 'aguardando codigo';
-          await avisar('🔗 Vigia — conectar o numero ' + nome.toUpperCase() + ' (+' + numero + '):\n\n' +
+          await avisar('🔗 Vigia — conectar o numero ' + rotulo(nome) + ' (+' + numero + '):\n\n' +
             'No celular desse numero: WhatsApp > ⋮ > Aparelhos conectados > Conectar aparelho > "Conectar com numero de telefone" e digite:\n\n' + cod +
             '\n\n(vale cerca de 2 minutos; e enviado UMA vez so)');
         }
@@ -205,7 +219,7 @@ async function conectar(nome, numero) {
         recusas[nome] = 0;
         const velha = pasta + '_perdida';
         try { fs.rmSync(velha, { recursive: true, force: true }); fs.renameSync(pasta, velha); } catch (e) { log.error({ err: String(e) }, 'guardar sessao perdida'); }
-        await avisar('❌ Vigia: o numero ' + nome.toUpperCase() + ' foi desconectado do WhatsApp. ' + (nome === 'vigia' ? 'Sem ele o golpe NAO e visto.' : 'Sem ele o golpe NAO e apagado.') + (conviteEnviado[nome] ? ' Me peca para conectar de novo.' : ' Vou mandar 1 convite para conectar de novo.'));
+        await avisar('❌ Vigia: o numero ' + rotulo(nome) + ' foi desconectado do WhatsApp. ' + (ehVigia(nome) ? (outroVigiando(nome) ? 'O outro chip continua vigiando.' : 'Sem ele o golpe NAO e visto.') : 'Sem ele o golpe NAO e apagado.') + (conviteEnviado[nome] ? ' Me peca para conectar de novo.' : ' Vou mandar 1 convite para conectar de novo.'));
         queda[nome].avisou = true;
         if (conviteEnviado[nome]) { estado[nome] = 'esperando novo pareamento'; return; }
         return reconectar(nome, numero, 5000);
@@ -218,15 +232,16 @@ async function conectar(nome, numero) {
   sock.ev.on('groups.update', l => (l || []).forEach(g => { if (g && g.id && !g.participants) metaCache.delete(g.id); }));
   sock.ev.on('group-participants.update', ev => metaCache.delete(ev.id));
   sock.ws.on('CB:message', node => { try { anotarTipo(node); escutarBruta(nome, node); } catch (e) { log.warn({ err: String(e) }, 'envelope'); } });
-  if (nome === 'vigia') sock.ev.on('messages.upsert', ({ messages, type }) => messages.forEach(m => {
+  if (ehVigia(nome)) sock.ev.on('messages.upsert', ({ messages, type }) => messages.forEach(m => {
+    m._por = nome;
     // 29/12: registra no log TODA mensagem de grupo que o vigia recebe (para saber se o golpe chega ate ele)
     if (m.key && m.key.id) marcar(chegou, m.key.id);
-    try { const k = m.key || {}; if ((k.remoteJid || '').endsWith('@g.us')) log.info({ rec: 1, g: k.remoteJid, de: k.participant, alt: k.participantAlt || k.participantPn, tipo: m.message ? Object.keys(m.message).join(',') : ('stub' + m.messageStubType), up: type }, 'msg grupo'); } catch (e) {}
+    try { const k = m.key || {}; if ((k.remoteJid || '').endsWith('@g.us')) log.info({ rec: 1, por: nome, g: k.remoteJid, de: k.participant, alt: k.participantAlt || k.participantPn, tipo: m.message ? Object.keys(m.message).join(',') : ('stub' + m.messageStubType), up: type }, 'msg grupo'); } catch (e) {}
     tratar(m).catch(e => log.error(e));
   }));
   if (nome === 'admin') sock.ev.on('messages.upsert', ({ messages }) => messages.forEach(m => { try { olharPeloAdmin(m); } catch (e) {} }));
   if (nome === 'admin') sock.ev.on('group-participants.update', (ev) => entrou(ev).catch(e => log.error(e)));
-  if (nome === 'vigia') sock.ev.on('group-participants.update', (ev) => { if (ev.action === 'add') registrarEntrada((ev.participants || []).flatMap(x => typeof x === 'string' ? [x] : [x.id, x.phoneNumber, x.lid]).filter(Boolean)); });
+  if (ehVigia(nome)) sock.ev.on('group-participants.update', (ev) => { if (ev.action === 'add') registrarEntrada((ev.participants || []).flatMap(x => typeof x === 'string' ? [x] : [x.id, x.phoneNumber, x.lid]).filter(Boolean)); });
 }
 
 // metadados do grupo vistos pelo ADMIN (com cache de 10 min)
@@ -310,7 +325,7 @@ function escutarBruta(nome, node) {
     if (vistos.has(a.id) || chegou.has(a.id)) return; // apareceu pelo caminho normal
     log.warn({ id: a.id, g: a.from, de: a.participant, enc: encs }, 'mensagem descartada pela biblioteca: tratando pelo envelope');
     tratar({ key: { remoteJid: a.from, fromMe: false, id: a.id, participant: a.participant, participantPn: a.participant_pn, participantLid: a.participant_lid },
-      messageTimestamp: +a.t || undefined, messageStubType: 2 }).catch(e => log.error({ err: String(e) }, 'tratar envelope'));
+      messageTimestamp: +a.t || undefined, messageStubType: 2, _por: nome }).catch(e => log.error({ err: String(e) }, 'tratar envelope'));
   }, a.offline ? 30000 : 4000);
 }
 
@@ -360,7 +375,7 @@ async function rebaixarPendentes() {
   if (estado.admin !== 'conectado') return;
   for (const jid of Object.keys(pendentes)) { if (ocupado.has(jid)) continue;
     try {
-      const g = await meta(jid, true), pv = g && participanteNoGrupo(g, [L.base(pendentes[jid]), ...idsDe('vigia')]);
+      const g = await meta(jid, true), pv = g && participanteNoGrupo(g, [L.base(pendentes[jid]), ...VIGIAS.flatMap(idsDe)]);
       if (g && (!pv || !pv.admin)) { delete pendentes[jid]; gravarPend(); continue; } // ja esta como membro comum
       await rebaixar(jid, pendentes[jid]); log.info('chip vigia voltou a membro comum em ' + jid); } catch (e) { log.warn({ err: erro(e) }, 'tirar admin temporario'); } }
 }
@@ -371,7 +386,7 @@ function punidoHaPouco(jid, ids) { return ids.some(i => Date.now() - (punidos.ge
 async function tratarCore(msg) {
   const id = msg.key.id, jid = msg.key.remoteJid;
   let m = await meta(jid);
-  if (!m && S.vigia) { try { m = aprenderDoGrupo(await S.vigia.groupMetadata(jid)); } catch (e) {} } // admin fora do grupo: usa a visao do vigia
+  for (const n of VIGIAS) if (!m && S[n]) { try { m = aprenderDoGrupo(await S[n].groupMetadata(jid)); } catch (e) {} } // admin fora do grupo: usa a visao do vigia
   let d = L.decidir(msg, m, CFG.meus);
   if (d.agir) { const f = await meta(jid, true); if (f) m = f; d = L.decidir(msg, m, CFG.meus); } // confirma com dados frescos
   const nomeG = (m && m.subject) || jid;
@@ -419,6 +434,11 @@ async function esvaziarFila(jid) {
   while (fila.length) { const lote = fila.splice(0); try { await agir(jid, lote, fila); } catch (e) { log.error({ err: String(e) }, 'agir'); await avisar('⚠️ Vigia: erro ao tratar golpe em ' + ((lote[0].m && lote[0].m.subject) || jid) + ' (' + erro(e) + '). Confira o grupo.'); } }
 }
 
+// quem apaga: de preferencia o chip que recebeu a mensagem; se ele nao puder, o outro. Com um chip so, e sempre ele.
+function escolherVigia(m, por) {
+  const c = [...new Set([por, ...VIGIAS])].filter(n => VIGIAS.includes(n) && S[n] && participanteNoGrupo(m, idsDe(n)));
+  return c.find(n => estado[n] === 'conectado') || c[0] || 'vigia';
+}
 async function agir(jid, lote, fila) {
   const res = [], m = lote[0].m, nomeG = (m && m.subject) || jid;
   estado.golpes++; estado.ultimo = new Date().toISOString();
@@ -429,9 +449,9 @@ async function agir(jid, lote, fila) {
     const chave = x => ({ remoteJid: jid, fromMe: false, id: x.msg.key.id, participant: x.msg.key.participant });
     if (!(await esperarConexao('admin', 120000))) res.push('⚠️ numero admin sem conexao');
     // o VIGIA recebeu a mensagem: vira admin por instantes, apaga e volta a ser membro comum
-    const pv = participanteNoGrupo(m, idsDe('vigia'));
+    const nv = escolherVigia(m, lote[0].msg._por), pv = participanteNoGrupo(m, idsDe(nv));
     const feitas = new Set();
-    if (pv && S.vigia && (await esperarConexao('vigia', 20000))) {
+    if (pv && S[nv] && (await esperarConexao(nv, 20000))) {
       let promovido = false;
       try {
         if (!pv.admin) { pendentes[jid] = pv.id; gravarPend(); promovido = true;
@@ -439,7 +459,7 @@ async function agir(jid, lote, fila) {
           await dormir(2500); }
         for (let volta = 0; volta < 2; volta++) {
           if (volta) { const mais = fila.splice(0); if (!mais.length) break; marcarPunidos(mais); lote.push(...mais); } // chegaram durante a espera
-          for (const x of lote) { if (feitas.has(x)) continue; await S.vigia.sendMessage(jid, { delete: chave(x) }); feitas.add(x); }
+          for (const x of lote) { if (feitas.has(x)) continue; await S[nv].sendMessage(jid, { delete: chave(x) }); feitas.add(x); }
         }
       } catch (e) { res.push('⚠️ vigia nao conseguiu apagar (' + erro(e) + ')'); }
       finally {
@@ -467,7 +487,7 @@ async function agir(jid, lote, fila) {
         catch (e) { if (e.status === '404') { saiu = true; res.push('🚪 ja tinha saido do grupo'); } else if (t === 2) res.push('⚠️ NAO consegui remover (' + erro(e) + '): remova manualmente'); else await dormir(2000); }
       }
       let bloqueou = false;
-      for (const s of [S.admin, S.vigia]) for (const alvo of [...new Set([x.p.id, x.p.jid, x.p.lid].filter(Boolean))]) {
+      for (const s of [S.admin, ...VIGIAS.map(n => S[n])]) for (const alvo of [...new Set([x.p.id, x.p.jid, x.p.lid].filter(Boolean))]) {
         try { await s.updateBlockStatus(alvo, 'block'); bloqueou = true; break; } catch (e) {}
       }
       res.push(bloqueou ? '⛔ bloqueado' : '⚠️ o WhatsApp nao aceitou o bloqueio');
@@ -553,46 +573,50 @@ async function varrerLista() {
 setInterval(varrerLista, 30 * 60000);
 
 // 29/12: confere se o chip vigia esta em todos os grupos do admin (sem ele, o golpe nao e visto)
-let ultimaConferencia = '', ultimoCego = '', conferindo = false;
+const ultimaConferencia = {}, ultimoCego = {}; let conferindo = false;
 // 29/12: grupos ainda sem divulgacao: o dono dispensou o vigia por enquanto (nao avisa sobre eles).
 // QUANDO UM DELES ABRIR AO PUBLICO: tirar daqui e deixar o chip vigia como membro comum.
 const SEM_VIGIA = ['Achados Futrica Casa/Cozinha G1', 'Criação cupons achados', 'Achados Futrica Feminino G1',
   'Achados Futrica Masculino G1', 'Achados Futrica Mercado/Bebidas G1'].map(x => x.normalize('NFC').trim().toLowerCase());
 const dispensado = g => SEM_VIGIA.includes(String((g && g.subject) || '').normalize('NFC').trim().toLowerCase());
 async function conferirGrupos() {
-  if (conferindo || estado.admin !== 'conectado' || estado.vigia !== 'conectado') return;
+  if (conferindo || estado.admin !== 'conectado' || !VIGIAS.some(n => estado[n] === 'conectado')) return;
   conferindo = true; // as duas conexoes pedem a conferencia juntas: faz uma so (senao o aviso sai dobrado)
   try {
-    const ga = await S.admin.groupFetchAllParticipating(), gv = await S.vigia.groupFetchAllParticipating();
+    const ga = await S.admin.groupFetchAllParticipating();
     Object.values(ga).forEach(aprenderDoGrupo); anotarVigiados(ga);
     const meusGrupos = Object.keys(ga).filter(j => souAdmin(ga[j]));
+    for (const n of VIGIAS) {
+    if (estado[n] !== 'conectado') continue;
+    const gv = await S[n].groupFetchAllParticipating();
     const faltam = meusGrupos.filter(j => !gv[j] && !dispensado(ga[j])).map(j => ga[j].subject);
     // chip vigia como admin nao enxerga o golpe (o WhatsApp esconde dos admins)
-    const cegos = meusGrupos.filter(j => gv[j] && !dispensado(ga[j]) && !ocupado.has(j) && !pendentes[j] && ((participanteNoGrupo(ga[j], idsDe('vigia')) || {}).admin)).map(j => ga[j].subject);
+    const cegos = meusGrupos.filter(j => gv[j] && !dispensado(ga[j]) && !ocupado.has(j) && !pendentes[j] && ((participanteNoGrupo(ga[j], idsDe(n)) || {}).admin)).map(j => ga[j].subject);
     const chaveCego = cegos.sort().join('|');
-    if (chaveCego && chaveCego !== ultimoCego) await avisar('⚠️ Vigia: o chip vigia (+' + CFG.vigia + ') esta como ADMIN nestes grupos e assim NAO enxerga o golpe:\n• ' + cegos.join('\n• ') + '\nTire o admin dele (deixe como membro comum).');
-    ultimoCego = chaveCego;
+    if (chaveCego && chaveCego !== ultimoCego[n]) await avisar('⚠️ Vigia: o chip vigia (+' + CFG[n] + ') esta como ADMIN nestes grupos e assim NAO enxerga o golpe:\n• ' + cegos.join('\n• ') + '\nTire o admin dele (deixe como membro comum).');
+    ultimoCego[n] = chaveCego;
     const chave = faltam.sort().join('|');
-    if (chave && chave !== ultimaConferencia) await avisar('⚠️ Vigia: o chip vigia (+' + CFG.vigia + ') NAO esta nestes grupos, entao golpe neles nao e visto:\n• ' + faltam.join('\n• ') + '\nAdicione o chip como membro comum.');
-    ultimaConferencia = chave;
+    if (chave && chave !== ultimaConferencia[n]) await avisar('⚠️ Vigia: o chip vigia (+' + CFG[n] + ') NAO esta nestes grupos, entao golpe neles nao e visto:\n• ' + faltam.join('\n• ') + '\nAdicione o chip como membro comum.');
+    ultimaConferencia[n] = chave;
+    }
   } catch (e) { log.warn({ err: String(e) }, 'conferir grupos'); }
   finally { conferindo = false; }
 }
 setInterval(conferirGrupos, 3600000);
 
 // ---------- aviso de queda: 1 aviso por queda (depois de 3 min) e 1 quando volta ----------
-const queda = { admin: { desde: Date.now(), avisou: false }, vigia: { desde: Date.now(), avisou: false } };
+const queda = { admin: { desde: Date.now(), avisou: false }, vigia: { desde: Date.now(), avisou: false }, vigia2: { desde: Date.now(), avisou: false } };
 setInterval(() => {
-  for (const nome of ['admin', 'vigia']) {
+  for (const nome of ['admin', ...VIGIAS]) {
     if (nome === 'vigia' && pausado) continue;
     const q = queda[nome];
-    if (estado[nome] === 'conectado') { if (q.avisou) avisar('✅ Vigia: o numero ' + nome.toUpperCase() + ' voltou.'); q.avisou = false; q.desde = Date.now(); continue; }
+    if (estado[nome] === 'conectado') { if (q.avisou) avisar('✅ Vigia: o numero ' + rotulo(nome) + ' voltou.'); q.avisou = false; q.desde = Date.now(); continue; }
     // travou sem avisar que caiu: derruba e liga de novo
     if (!agendado[nome] && !tentando[nome] && !/^(aguardando|esperando)/.test(estado[nome]) && Date.now() - (nascimento[nome] || 0) > 300000) {
       nascimento[nome] = Date.now(); const velho = S[nome]; S[nome] = null; try { velho && velho.end(new Error('travado')); } catch (e) {}
       log.warn(nome + ' travado: ligando de novo'); reconectar(nome, CFG[nome]);
     }
-    if (!q.avisou && Date.now() - q.desde > 180000) { q.avisou = true; avisar('⚠️ Vigia: o numero ' + nome.toUpperCase() + ' esta sem conexao ha 3 min (' + estado[nome] + '). ' + (nome === 'vigia' ? 'Golpe NAO esta sendo visto.' : 'Golpe NAO sera apagado.')); }
+    if (!q.avisou && Date.now() - q.desde > 180000) { q.avisou = true; avisar('⚠️ Vigia: o numero ' + rotulo(nome) + ' esta sem conexao ha 3 min (' + estado[nome] + '). ' + (ehVigia(nome) ? (outroVigiando(nome) ? 'O outro chip continua vigiando.' : 'Golpe NAO esta sendo visto.') : 'Golpe NAO sera apagado.')); }
   }
 }, 30000);
 setInterval(rebaixarPendentes, 60000);
@@ -610,6 +634,7 @@ http.createServer((req, res) => {
   // 29/12: VIGIA_PAUSADO=1 deixa o chip vigia desligado (sem pedir codigo) ate o dono pedir
   if (pausado) log.info('chip vigia pausado (VIGIA_PAUSADO=1)');
   else await ligar('vigia', CFG.vigia);
+  if (ativo2) await ligar('vigia2', CFG.vigia2);
 })();
 process.on('unhandledRejection', e => log.error({ err: String(e) }, 'erro'));
 process.on('uncaughtException', e => log.error({ err: String(e && e.stack || e) }, 'erro nao tratado'));
@@ -618,6 +643,6 @@ for (const sinal of ['SIGTERM', 'SIGINT']) process.on(sinal, () => {
   if (saindo) return; saindo = true;
   log.info('encerrando (' + sinal + ')');
   try { if (S.admin) S.admin.ws && S.admin.ws.close(); } catch (e) {}
-  try { if (S.vigia) S.vigia.ws && S.vigia.ws.close(); } catch (e) {}
+  for (const n of VIGIAS) try { if (S[n]) S[n].ws && S[n].ws.close(); } catch (e) {}
   setTimeout(() => process.exit(0), 800);
 });
