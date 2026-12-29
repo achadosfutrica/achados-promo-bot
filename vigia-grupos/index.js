@@ -36,7 +36,7 @@ const LISTA = path.join(DATA, 'lista_negra.json');
 let lista = [];
 try { lista = JSON.parse(fs.readFileSync(LISTA, 'utf8')); } catch (e) { lista = []; }
 // 29/12: golpistas do PlayStation (Eletro 28/12 e G 29/12)
-['5516982147552', '5512981623289'].forEach(i => { if (!lista.includes(i)) lista.push(i); });
+['5516982147552', '5512981623289', '573011373892'].forEach(i => { if (!lista.includes(i)) lista.push(i); });
 function addLista(ids) {
   let mudou = false;
   ids.map(L.base).filter(Boolean).forEach(i => { if (!lista.includes(i)) { lista.push(i); mudou = true; } });
