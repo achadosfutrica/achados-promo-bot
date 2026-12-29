@@ -108,6 +108,18 @@ async function conectar(nome, numero) {
   sock.ev.on('connection.update', async (u) => {
     if (u.connection === 'open') {
       estado[nome] = 'conectado';
+      // 29/12: o proprio numero tambem aparece por um id "lid" (ex.: 10304499011598@lid). Conta como meu.
+      try {
+        const meusIds = [sock.user && sock.user.id, sock.user && sock.user.lid].filter(Boolean).map(L.base);
+        meusIds.forEach(i => { if (!CFG.meus.includes(i)) CFG.meus.push(i); });
+        const antes = lista.length;
+        lista = lista.filter(i => !CFG.meus.includes(i));
+        if (lista.length !== antes) { fs.writeFileSync(LISTA, JSON.stringify(lista, null, 1)); }
+        setTimeout(async () => { // desfaz bloqueios errados entre os meus numeros
+          for (const s2 of [S.admin, S.vigia]) for (const i of CFG.meus) { if (!s2) continue;
+            for (const suf of ['@s.whatsapp.net', '@lid']) { try { await s2.updateBlockStatus(i + suf, 'unblock'); } catch (e) {} } }
+        }, 20000);
+      } catch (e) { log.warn({ err: String(e) }, 'ids proprios'); }
       log.info(nome + ' conectado');
       if (nome === 'admin') setTimeout(varrerLista, 15000);
     }
@@ -183,6 +195,14 @@ async function tratar(msg) {
   const alvo = (p && p.id) || msg.key.participant;
 
   if (p && p.admin) return; // seguranca: nunca age contra um admin
+  if ((p && L.idsDoParticipante(p).some(i => CFG.meus.includes(i))) || d.remetente.some(i => CFG.meus.includes(i))) return; // nunca contra os meus
+  if (!msg.message) {
+    // 29/12: mensagem que nao abre -> SO avisa (o robo confundiu o proprio chip vigia com golpista)
+    const k = 'cifra' + jid + quem;
+    if (Date.now() - (diag.get(k) || 0) > 30 * 60000) { diag.set(k, Date.now());
+      await avisar('🔎 Possivel golpe em ' + ((m && m.subject) || jid) + ' de +' + quem + ' (mensagem que o WhatsApp nao deixou abrir). NAO agi: confira no grupo.'); }
+    estado.golpes--; return;
+  }
   if (!p) {
     // nao achei o remetente na lista de membros (pode ser formato de id diferente): so aviso, nao removo ninguem
     await avisar('🚨 Possivel golpe em ' + ((m && m.subject) || jid) + ' de +' + quem + ', mas nao achei esse numero na lista de membros, entao NAO agi. Mensagem: ' + L.texto(msg));
