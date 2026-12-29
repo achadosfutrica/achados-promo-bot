@@ -512,19 +512,22 @@ async function varrerLista() {
 setInterval(varrerLista, 30 * 60000);
 
 // 29/12: confere se o chip vigia esta em todos os grupos do admin (sem ele, o golpe nao e visto)
-let ultimaConferencia = '', ultimoCego = '';
-// 29/12: grupos sem divulgacao, onde o dono nao quer o chip vigia (nao avisa sobre eles)
-const SEM_VIGIA = ['Achados Futrica Casa/Cozinha G1', 'Criação cupons achados'].map(x => x.normalize('NFC').trim().toLowerCase());
+let ultimaConferencia = '', ultimoCego = '', conferindo = false;
+// 29/12: grupos ainda sem divulgacao: o dono dispensou o vigia por enquanto (nao avisa sobre eles).
+// QUANDO UM DELES ABRIR AO PUBLICO: tirar daqui e deixar o chip vigia como membro comum.
+const SEM_VIGIA = ['Achados Futrica Casa/Cozinha G1', 'Criação cupons achados', 'Achados Futrica Feminino G1',
+  'Achados Futrica Masculino G1', 'Achados Futrica Mercado/Bebidas G1'].map(x => x.normalize('NFC').trim().toLowerCase());
 const dispensado = g => SEM_VIGIA.includes(String((g && g.subject) || '').normalize('NFC').trim().toLowerCase());
 async function conferirGrupos() {
-  if (estado.admin !== 'conectado' || estado.vigia !== 'conectado') return;
+  if (conferindo || estado.admin !== 'conectado' || estado.vigia !== 'conectado') return;
+  conferindo = true; // as duas conexoes pedem a conferencia juntas: faz uma so (senao o aviso sai dobrado)
   try {
     const ga = await S.admin.groupFetchAllParticipating(), gv = await S.vigia.groupFetchAllParticipating();
     Object.values(ga).forEach(aprenderDoGrupo);
     const meusGrupos = Object.keys(ga).filter(j => souAdmin(ga[j]));
     const faltam = meusGrupos.filter(j => !gv[j] && !dispensado(ga[j])).map(j => ga[j].subject);
     // chip vigia como admin nao enxerga o golpe (o WhatsApp esconde dos admins)
-    const cegos = meusGrupos.filter(j => gv[j] && !ocupado.has(j) && !pendentes[j] && ((participanteNoGrupo(ga[j], idsDe('vigia')) || {}).admin)).map(j => ga[j].subject);
+    const cegos = meusGrupos.filter(j => gv[j] && !dispensado(ga[j]) && !ocupado.has(j) && !pendentes[j] && ((participanteNoGrupo(ga[j], idsDe('vigia')) || {}).admin)).map(j => ga[j].subject);
     const chaveCego = cegos.sort().join('|');
     if (chaveCego && chaveCego !== ultimoCego) await avisar('⚠️ Vigia: o chip vigia (+' + CFG.vigia + ') esta como ADMIN nestes grupos e assim NAO enxerga o golpe:\n• ' + cegos.join('\n• ') + '\nTire o admin dele (deixe como membro comum).');
     ultimoCego = chaveCego;
@@ -532,6 +535,7 @@ async function conferirGrupos() {
     if (chave && chave !== ultimaConferencia) await avisar('⚠️ Vigia: o chip vigia (+' + CFG.vigia + ') NAO esta nestes grupos, entao golpe neles nao e visto:\n• ' + faltam.join('\n• ') + '\nAdicione o chip como membro comum.');
     ultimaConferencia = chave;
   } catch (e) { log.warn({ err: String(e) }, 'conferir grupos'); }
+  finally { conferindo = false; }
 }
 setInterval(conferirGrupos, 3600000);
 

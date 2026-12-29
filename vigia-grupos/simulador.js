@@ -5,7 +5,7 @@ const V=100, st=setTimeout, si=setInterval; global.setTimeout=(f,ms,...a)=>st(f,
 const real=Date.now.bind(Date), t0=real(); Date.now=()=>t0+(real()-t0)*V; const zz=ms=>new Promise(r=>st(r,ms/V));
 const data=fs.mkdtempSync(os.tmpdir()+'/vig'); 
 Object.assign(process.env,{DATA_DIR:data,VIGIA_NUMERO:'551731550050',ADMIN_NUMERO:'5517981122524',MEUS_NUMEROS:'5517997923666',TG_TOKEN:'SEGREDO',TG_CHAT:'1',MODO:'ativo',VIGIA_QR:'1',LOG_LEVEL:'error',PORT:'0'});
-const tg=[]; global.fetch=async(u,o)=>{ tg.push(o.body instanceof FormData?'FOTO '+o.body.get('caption').slice(0,30):JSON.parse(o.body).text); return {ok:true,status:200,json:async()=>({})}; };
+const tg=[]; global.fetch=async(u,o)=>{ await new Promise(r=>st(r,8)); tg.push(o.body instanceof FormData?'FOTO '+o.body.get('caption').slice(0,30):JSON.parse(o.body).text); return {ok:true,status:200,json:async()=>({})}; };
 const pn=n=>n+'@s.whatsapp.net', G='1@g.us', G2='2@g.us';
 const mk=(n,lid,admin)=>({id:lid+'@lid',jid:pn(n),lid:lid+'@lid',admin:admin||null});
 const W={grupos:{},op:[],recusa:{},socks:{admin:[],vigia:[]},paired:{admin:true,vigia:true},falhaConectar:0};
@@ -54,7 +54,7 @@ const C={
  async listaNegra(){W.grupos[G].participants.push(mk('573011373892','991'),mk('5512981623289','992'));adm().ev.emit('group-participants.update',{id:G,action:'add',participants:['991@lid']});await zz(5000);assert.ok(!W.grupos[G].participants.some(p=>p.lid==='991@lid'));await zz(20*60000);await zz(20*60000);assert.ok(!W.grupos[G].participants.some(p=>p.lid==='992@lid'));},
  async chaveCortada(){fs.writeFileSync(path.join(W.pasta.vigia,'creds.json'),'{"acc');vig().cai(428);await zz(20000);assert.ok(JSON.parse(fs.readFileSync(path.join(W.pasta.vigia,'creds.json'))).account);},
  async cego(){W.grupos[G].participants.find(p=>p.lid==='777@lid').admin='admin';W.grupos['3@g.us']={subject:'Sem chip',announce:true,participants:[mk('5517981122524','209856967528690','admin')]};
-   const g3=W.grupos['3@g.us'];W.grupos['4@g.us']={subject:'Criação cupons achados',announce:true,participants:[mk('5517981122524','209856967528690','admin')]};vig().groupFetchAllParticipating=async()=>({[G]:W.grupos[G],[G2]:W.grupos[G2]});await zz(3700000);assert.equal(tg.filter(x=>x.includes('como ADMIN')).length,1);assert.equal(tg.filter(x=>x.includes('Sem chip')).length,1);assert.ok(!tg.some(x=>x.includes('Criação')),'dispensado');}
+   const g3=W.grupos['3@g.us'];W.grupos[G2].subject='Achados Futrica Feminino G1';W.grupos[G2].participants.find(p=>p.lid==='777@lid').admin='admin';W.grupos['4@g.us']={subject:'Criação cupons achados',announce:true,participants:[mk('5517981122524','209856967528690','admin')]};vig().groupFetchAllParticipating=async()=>({[G]:W.grupos[G],[G2]:W.grupos[G2]});await zz(3700000);assert.equal(tg.filter(x=>x.includes('como ADMIN')).length,1);assert.equal(tg.filter(x=>x.includes('Sem chip')).length,1);assert.ok(!tg.some(x=>x.includes('Criação')||x.includes('Feminino')),'dispensado');}
 };
 (async()=>{ require(path.join(DIR,'index.js')); await zz(30000); if(cenario!=='cego')assert.equal(tg.length,0,'aviso a toa: '+tg.join('|')); 
  try{await C[cenario]();console.log('OK    ',cenario);process.exit(0);}catch(e){console.log('FALHOU',cenario,'-',String(e.message).split('\n')[0].slice(0,220));process.exit(1);} })();
