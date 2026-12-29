@@ -167,7 +167,9 @@ function participanteNoGrupo(m, ids) {
 }
 
 const vistos = new Set();
-const diag = new Map();
+const DIAG = path.join(DATA, 'avisos_fechadas.json');
+const diag = new Map((() => { try { return Object.entries(JSON.parse(fs.readFileSync(DIAG, 'utf8'))); } catch (e) { return []; } })());
+function salvarDiag() { try { const o = {}; const lim = Date.now() - 2 * 86400000; diag.forEach((v, k) => { if (v > lim) o[k] = v; }); fs.writeFileSync(DIAG, JSON.stringify(o)); } catch (e) {} }
 const cifradas = new Map();
 async function tratarFechada(msg) { msg._fechada = true; vistos.add(msg.key.id); return tratarCore(msg); }
 async function tratar(msg) {
@@ -216,7 +218,7 @@ async function tratarCore(msg) {
   if (!msg.message) {
     // 29/12: mensagem que nao abre -> SO avisa (o robo confundiu o proprio chip vigia com golpista)
     const k = 'cifra' + quem;   // 29/12: no maximo 1 aviso por numero a cada 24 h
-    if (Date.now() - (diag.get(k) || 0) > 24 * 3600000) { diag.set(k, Date.now());
+    if (Date.now() - (diag.get(k) || 0) > 24 * 3600000) { diag.set(k, Date.now()); salvarDiag();
       await avisar('🔎 Possivel golpe em ' + ((m && m.subject) || jid) + ' de +' + quem + ' (mensagem que o WhatsApp nao deixou abrir). NAO agi: confira no grupo.\n[ids: ' + d.remetente.join(',') + ' | membro: ' + (p ? L.idsDoParticipante(p).join(',') + (p.admin ? ' admin' : ' comum') : 'nao achado') + ']'); }
     estado.golpes--; return;
   }
