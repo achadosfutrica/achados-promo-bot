@@ -61,7 +61,8 @@ async function avisarFoto(buf, legenda) {
     const fd = new FormData();
     fd.append('chat_id', CFG.tgChat); fd.append('caption', legenda);
     fd.append('photo', new Blob([buf], { type: 'image/png' }), 'qr.png');
-    await fetch('https://api.telegram.org/bot' + CFG.tg + '/sendPhoto', { method: 'POST', body: fd });
+    const r = await fetch('https://api.telegram.org/bot' + CFG.tg + '/sendPhoto', { method: 'POST', body: fd });
+    log.info('telegram foto: status ' + r.status); // 29/12: registra se o Telegram aceitou a foto
   } catch (e) { log.warn({ err: String(e) }, 'telegram foto falhou'); }
 }
 
@@ -72,7 +73,9 @@ const estado = { vigia: 'iniciando', admin: 'iniciando', golpes: 0, inicio: new 
 const ultimoCodigo = {};
 const qrEnviado = {};
 async function conectar(nome, numero) {
-  const pasta = path.join(DATA, 'sessao_' + nome + (nome === 'vigia' ? (numero === '551731550051' ? '_v2' : '_' + numero) : ''));  // 29/12: cada chip vigia tem a sua sessao
+  let pasta = path.join(DATA, 'sessao_' + nome + (nome === 'vigia' ? (numero === '551731550051' ? '_v2' : '_' + numero) : ''));
+  // 29/12: no modo QR usa uma sessao nova e limpa (a antiga ficou presa nas tentativas de codigo). A antiga nao e apagada.
+  if (nome === 'vigia' && String(process.env.VIGIA_QR || '0') === '1') pasta += '_qr';  // 29/12: cada chip vigia tem a sua sessao
   const { state, saveCreds } = await useMultiFileAuthState(pasta);
   let version;
   try { version = (await fetchLatestBaileysVersion()).version; } catch (e) { version = undefined; }
@@ -90,6 +93,7 @@ async function conectar(nome, numero) {
     sock.ev.on('connection.update', async (u) => {
       // 29/12: QR enviado UMA unica vez por execucao (pedido do dono)
       if (!u.qr || qrEnviado[nome]) return;
+      log.info(nome + ': QR recebido do WhatsApp, enviando ao Telegram');
       qrEnviado[nome] = true;
       estado[nome] = 'aguardando QR';
       await avisarFoto(await require('qrcode').toBuffer(u.qr, { width: 600, margin: 2 }),
@@ -137,6 +141,7 @@ async function conectar(nome, numero) {
     if (u.connection === 'close') {
       const cod = u.lastDisconnect && u.lastDisconnect.error && u.lastDisconnect.error.output && u.lastDisconnect.error.output.statusCode;
       estado[nome] = 'desconectado (' + cod + ')';
+      log.info(nome + ' desconectou, motivo ' + cod); // 29/12: registra o motivo da queda
       if (S[nome] !== sock) return; // conexao antiga, ja substituida
       if (!state.creds.registered) {
         // ainda nao conectado: reconecta com a mesma chave e pede um codigo novo (sem apagar nada)
