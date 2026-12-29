@@ -100,13 +100,16 @@ const estado = { vigia: 'iniciando', admin: 'iniciando', golpes: 0, inicio: new 
 // 29/12: "pareado" = o WhatsApp confirmou o aparelho (creds.account). NAO usar creds.registered: a biblioteca so liga
 // esse campo no pareamento por CODIGO; no pareamento por QR ele fica false para sempre (a queda passava em silencio).
 const pareado = c => !!(c && c.me && c.me.id && (c.account || /:\d+@/.test(c.me.id)));
-const usaQR = nome => ehVigia(nome) && String(process.env[nome === 'vigia2' ? 'VIGIA2_QR' : 'VIGIA_QR'] || '0') === '1';
+const usaQR = nome => ehVigia(nome) && String((nome === 'vigia2' ? process.env.VIGIA2_QR || '1' : process.env.VIGIA_QR) || '0') === '1'; // 0051: conectado por QR em 29/12 (manter ligado: escolhe a pasta da sessao)
 function pastaDe(nome, numero) {
   if (nome === 'vigia2') return path.join(DATA, 'sessao_vigia' + (numero === '551731550051' ? '_v2' : '_' + numero)) + (usaQR(nome) ? '_qr' : ''); // sessao que o 0051 ja usava
   // cada chip vigia tem a sua sessao; no modo QR usa a sessao "_qr"
   return path.join(DATA, 'sessao_' + nome + (nome === 'vigia' ? (numero === '551731550051' ? '_v2' : '_' + numero) : '')) + (usaQR(nome) ? '_qr' : '');
 }
 const conviteEnviado = {};  // QR ou codigo: no maximo 1 por execucao (pedido do dono)
+// 0051: 1 QR por PEDIDO do dono, mesmo que o robo reinicie. Para mandar outro, trocar o numero do pedido.
+const PEDIDO_QR2 = '1', MARCA_QR2 = path.join(DATA, 'qr_vigia2_pedido_' + PEDIDO_QR2);
+if (fs.existsSync(MARCA_QR2)) conviteEnviado.vigia2 = true;
 const falhas = { admin: 0, vigia: 0, vigia2: 0 }, recusas = { admin: 0, vigia: 0, vigia2: 0 }, agendado = {}, tentando = {}, nascimento = {};
 let saindo = false;
 
@@ -174,6 +177,7 @@ async function conectar(nome, numero) {
       // so pede quando o WhatsApp ja respondeu (evento qr): pedir antes da "Connection Closed"
       if (!u.qr || conviteEnviado[nome]) return;
       conviteEnviado[nome] = true;
+      if (nome === 'vigia2') try { fs.writeFileSync(MARCA_QR2, new Date().toISOString()); } catch (e) { log.warn({ err: String(e) }, 'marca do qr'); }
       try {
         if (usaQR(nome)) {
           log.info(nome + ': QR recebido do WhatsApp, enviando ao Telegram');

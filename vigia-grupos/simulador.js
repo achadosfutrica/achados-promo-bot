@@ -5,12 +5,12 @@ const V=100, st=setTimeout, si=setInterval; global.setTimeout=(f,ms,...a)=>st(f,
 const real=Date.now.bind(Date), t0=real(); Date.now=()=>t0+(real()-t0)*V; const zz=ms=>new Promise(r=>st(r,ms/V));
 const data=fs.mkdtempSync(os.tmpdir()+'/vig'); 
 Object.assign(process.env,{DATA_DIR:data,VIGIA_NUMERO:'551731550050',ADMIN_NUMERO:'5517981122524',MEUS_NUMEROS:'5517997923666',TG_TOKEN:'SEGREDO',TG_CHAT:'1',MODO:'ativo',VIGIA_QR:'1',LOG_LEVEL:'error',PORT:'0'});
-const DOIS=cenario.startsWith('dois_'); if(!DOIS)process.env.VIGIA2_ATIVO='0'; // nos outros cenarios o 0051 fica desligado
+const DOIS=cenario.startsWith('dois_'); if(!DOIS)process.env.VIGIA2_ATIVO='0'; process.env.VIGIA2_QR=cenario.startsWith('dois_qr')?'1':'0'; if(cenario==='dois_qrRepetido')fs.writeFileSync(path.join(data,'qr_vigia2_pedido_1'),'x'); // nos outros cenarios o 0051 fica desligado
 const NUM={admin:'5517981122524',vigia:'551731550050',vigia2:'551731550051'};
 const tg=[]; global.fetch=async(u,o)=>{ await new Promise(r=>st(r,8)); tg.push(o.body instanceof FormData?'FOTO '+o.body.get('caption').slice(0,30):JSON.parse(o.body).text); return {ok:true,status:200,json:async()=>({})}; };
 const pn=n=>n+'@s.whatsapp.net', G='1@g.us', G2='2@g.us';
 const mk=(n,lid,admin)=>({id:lid+'@lid',jid:pn(n),lid:lid+'@lid',admin:admin||null});
-const W={grupos:{},op:[],recusa:{},socks:{admin:[],vigia:[],vigia2:[]},paired:{admin:true,vigia:true,vigia2:cenario!=='dois_semSessao'},falhaConectar:0};
+const W={grupos:{},op:[],recusa:{},socks:{admin:[],vigia:[],vigia2:[]},paired:{admin:true,vigia:true,vigia2:!['dois_semSessao','dois_qrUmaVez','dois_qrRepetido','dois_qrConecta'].includes(cenario)},falhaConectar:0};
 const novo=()=>({subject:'Grupo',announce:true,participants:[mk('5517981122524','209856967528690','superadmin'),mk('551731550050','777',null),mk('5521999','555',null),mk('5531888','666',null),mk('5517997923666','888',null),...(DOIS?[mk('551731550051','778',null)]:[])]});
 W.grupos[G]=novo(); W.grupos[G2]=novo();
 const mudancas=(jid,quem,acao)=>{const g=W.grupos[jid],q=quem[0];W.op.push([acao,jid,q]);if(W.recusa[acao]>0){W.recusa[acao]--;return[{status:'403',jid:q}];}
@@ -18,7 +18,7 @@ const mudancas=(jid,quem,acao)=>{const g=W.grupos[jid],q=quem[0];W.op.push([acao
   if(acao==='remove')g.participants=g.participants.filter(x=>x!==p);if(acao==='promote')p.admin='admin';if(acao==='demote')p.admin=null;return[{status:'200',jid:q}];};
 const fake={default(cfg){ if(W.falhaConectar>0){W.falhaConectar--;throw new Error('rede');}
   const nome=cfg.auth.nome; const s={ev:new EE(),ws:new EE(),nome,vivo:true}; s.ev.setMaxListeners(50); W.socks[nome].push(s);
-  s.user=cfg.auth.creds.me; s.end=()=>{};
+  s.user=cfg.auth.creds.me; s.creds=cfg.auth.creds; s.end=()=>{};
   const viva=()=>{if(!s.vivo)throw new Error('Connection Closed');};
   s.groupMetadata=async j=>{viva();return JSON.parse(JSON.stringify(W.grupos[j]));}; s.groupFetchAllParticipating=async()=>{viva();return JSON.parse(JSON.stringify(W.grupos));};
   s.groupParticipantsUpdate=async(j,q,a)=>{viva();await zz(300);return mudancas(j,q,a);};
@@ -27,7 +27,7 @@ const fake={default(cfg){ if(W.falhaConectar>0){W.falhaConectar--;throw new Erro
   s.requestPairingCode=async n=>{W.op.push(['codigo','',n]);return 'ABCD1234';};
   st(()=>{ if(W.paired[nome]) s.ev.emit('connection.update',{connection:'open'}); else s.ev.emit('connection.update',{qr:'QRDATA'}); },5);
   s.cai=(c)=>{s.vivo=false;s.ev.emit('connection.update',{connection:'close',lastDisconnect:{error:{output:{statusCode:c}}}});}; return s; },
- useMultiFileAuthState:async p=>{fs.mkdirSync(p,{recursive:true});const nome=p.includes('sessao_admin')?'admin':p.endsWith('sessao_vigia_v2')?'vigia2':'vigia';W.pasta=W.pasta||{};W.pasta[nome]=p;const f=path.join(p,'creds.json');
+ useMultiFileAuthState:async p=>{fs.mkdirSync(p,{recursive:true});const nome=p.includes('sessao_admin')?'admin':/sessao_vigia_v2(_qr)?$/.test(p)?'vigia2':'vigia';W.pasta=W.pasta||{};W.pasta[nome]=p;const f=path.join(p,'creds.json');
    let creds; try{creds=JSON.parse(fs.readFileSync(f));}catch(e){creds=W.paired[nome]?{registered:nome==='admin',account:{a:1},me:{id:pn(NUM[nome]+':7'),lid:nome==='admin'?'209856967528690:7@lid':undefined}}:{registered:false};fs.writeFileSync(f,JSON.stringify(creds));}
    return{state:{creds,nome},saveCreds:async()=>fs.writeFileSync(f,JSON.stringify(creds))};},
  DisconnectReason:{loggedOut:401,restartRequired:515,connectionReplaced:440},fetchLatestBaileysVersion:async()=>({version:[2,3000,1]}),Browsers:{macOS:()=>[]}};
@@ -47,6 +47,9 @@ const C={
  async dois_cai1(){W.falhaConectar=9999;vig().cai(408);await zz(400000);const a=tg.filter(x=>x.includes('sem conexao'));assert.equal(a.length,1);assert.ok(a[0].includes('outro chip continua'),a[0]);envia2(msg('A','555',txt));await zz(60000);assert.deepEqual(ops('delete').map(o=>[o[3],o[4]]),[['vigia2',true]]);assert.equal(golpes().length,1);},
  async dois_inocentes(){envia2(msg('M','777',txt),msg('N','778',txt),msg('O','209856967528690',txt),msg('P','888',txt),msg('R','555',{reactionMessage:{}}));envia(msg('N2','778',txt));await zz(150000);assert.equal(ops('remove').length+ops('delete').length+ops('block').length,0,JSON.stringify(W.op));assert.equal(tg.length,0,tg.join('|'));},
  async dois_semSessao(){await zz(900000);assert.equal(tg.length,1,tg.join('|'));assert.ok(tg[0].includes('nao vale mais'));assert.equal(ops('codigo').length,0);assert.equal(W.socks.vigia2.length,0);envia(msg('A','555',txt));await zz(40000);assert.equal(ops('delete').length,1);},
+ async dois_qrUmaVez(){assert.equal(tg.filter(x=>x.startsWith('FOTO')).length,1);assert.ok(W.pasta.vigia2.endsWith('_v2_qr'));vig2().ev.emit('connection.update',{qr:'Q2'});vig2().ev.emit('connection.update',{qr:'Q3'});await zz(20000);vig2().cai(408);await zz(900000);assert.equal(tg.filter(x=>x.startsWith('FOTO')).length,1);assert.equal(ops('codigo').length,0);assert.equal(tg.length,2,tg.join('|'));envia(msg('A','555',txt));await zz(40000);assert.equal(ops('delete').length,1);},
+ async dois_qrRepetido(){vig2().ev.emit('connection.update',{qr:'Q2'});await zz(20000);vig2().cai(408);await zz(900000);assert.equal(tg.filter(x=>x.startsWith('FOTO')).length,0,tg.join('|'));},
+ async dois_qrConecta(){assert.equal(tg.filter(x=>x.startsWith('FOTO')).length,1);W.paired.vigia2=true;Object.assign(vig2().creds,{account:{a:1},me:{id:pn(NUM.vigia2+':9')}});vig2().ev.emit('creds.update',{});vig2().cai(515);await zz(30000);assert.equal(W.socks.vigia2.length,2);envia2(msg('A','555',txt));await zz(40000);assert.deepEqual(ops('delete').map(o=>[o[3],o[4]]),[['vigia2',true]]);assert.equal(tg.filter(x=>x.startsWith('FOTO')).length,1);},
  async dois_cego2(){W.grupos[G].participants.find(p=>p.lid==='778@lid').admin='admin';await zz(3700000);assert.equal(tg.filter(x=>x.includes('como ADMIN')&&x.includes('551731550051')).length,1,tg.join('|'));assert.equal(tg.length,1);},
  async outrosGrupos(){W.grupos[G9]={subject:'Familia',announce:true,participants:[mk('5511','901','admin'),mk('5522','902'),mk('5517981122524','209856967528690')]};adm().ev.emit('group-participants.update',{id:G9,action:'add',participants:['902@lid']});envAdm('Z','902',G9);adm().ev.emit('messages.upsert',{type:'notify',messages:[{key:{remoteJid:G9,id:'Z2',participant:'902@lid'},message:txt}]});await zz(140000);assert.equal(ops('remove').length+ops('delete').length+ops('block').length,0);assert.equal(tg.length,0);},
  async soAdminViu(){adm().ev.emit('messages.upsert',{type:'notify',messages:[msg('A','555',txt)]});await zz(40000);assert.deepEqual(ops('delete').map(o=>[o[2],o[3],o[4]]),[['A','vigia',true]]);assert.equal(golpes().length,1);},
@@ -77,5 +80,5 @@ const C={
  async cego(){W.grupos[G].participants.find(p=>p.lid==='777@lid').admin='admin';W.grupos['3@g.us']={subject:'Sem chip',announce:true,participants:[mk('5517981122524','209856967528690','admin')]};
    const g3=W.grupos['3@g.us'];W.grupos[G2].subject='Achados Futrica Feminino G1';W.grupos[G2].participants.find(p=>p.lid==='777@lid').admin='admin';W.grupos['4@g.us']={subject:'Criação cupons achados',announce:true,participants:[mk('5517981122524','209856967528690','admin')]};vig().groupFetchAllParticipating=async()=>({[G]:W.grupos[G],[G2]:W.grupos[G2]});await zz(3700000);assert.equal(tg.filter(x=>x.includes('como ADMIN')).length,1);assert.equal(tg.filter(x=>x.includes('Sem chip')).length,1);assert.ok(!tg.some(x=>x.includes('Criação')||x.includes('Feminino')),'dispensado');}
 };
-(async()=>{ require(path.join(DIR,'index.js')); await zz(30000); if(!['cego','dois_semSessao'].includes(cenario))assert.equal(tg.length,0,'aviso a toa: '+tg.join('|')); 
+(async()=>{ require(path.join(DIR,'index.js')); await zz(30000); if(!['cego','dois_semSessao'].includes(cenario)&&!cenario.startsWith('dois_qr'))assert.equal(tg.length,0,'aviso a toa: '+tg.join('|')); 
  try{await C[cenario]();console.log('OK    ',cenario);process.exit(0);}catch(e){console.log('FALHOU',cenario,'-',String(e.message).split('\n')[0].slice(0,220));process.exit(1);} })();
