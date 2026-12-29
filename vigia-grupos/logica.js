@@ -19,7 +19,9 @@ function idsDoRemetente(msg) {
 
 // tipos que nao sao postagem (sistema, reacao, enquete, etc.)
 const IGNORAR = new Set(['protocolMessage', 'senderKeyDistributionMessage', 'reactionMessage', 'pollUpdateMessage',
-  'messageContextInfo', 'keepInChatMessage', 'pinInChatMessage', 'encReactionMessage', 'encEventResponseMessage']);
+  'messageContextInfo', 'keepInChatMessage', 'pinInChatMessage', 'encReactionMessage', 'encEventResponseMessage',
+  // 29/12: avisos tecnicos do proprio WhatsApp (nunca sao postagem de alguem)
+  'fastRatchetKeySenderKeyDistributionMessage', 'stickerSyncRmrMessage', 'placeholderMessage', 'messageHistoryBundle', 'messageHistoryNotice', 'callLogMesssage']);
 
 function conteudo(m) {
   if (!m) return null;
@@ -31,16 +33,21 @@ function conteudo(m) {
 
 // 29/12: mensagem que o vigia nao conseguiu abrir (CIPHERTEXT = stub 2) tambem conta: num grupo so de admins,
 // qualquer coisa enviada por quem nao e admin ja e o golpe, mesmo sem dar para ler o conteudo.
+function temConteudo(msg) {
+  const c = conteudo(msg && msg.message);
+  return Object.keys(c || {}).some(t => !IGNORAR.has(t) && c[t] !== null && c[t] !== undefined);
+}
+// 29/12: "fechada" = nao abriu. Inclui a que abriu so a chave do grupo e nao o texto (1a mensagem de quem acabou de entrar).
+function fechada(msg) { return !!msg && msg.messageStubType === 2 && !temConteudo(msg); }
 function ePostagem(msg) {
-  if (msg && msg.messageStubType === 2 && !msg.message) return true;
-  if (!msg || !msg.message || msg.messageStubType) return false;
-  const c = conteudo(msg.message);
-  const tipos = Object.keys(c || {}).filter(t => !IGNORAR.has(t));
-  return tipos.length > 0;
+  if (!msg) return false;
+  if (fechada(msg)) return true;
+  if (msg.messageStubType && msg.messageStubType !== 2) return false;
+  return temConteudo(msg);
 }
 
 function texto(msg) {
-  if (!msg.message) return '(mensagem que o WhatsApp nao deixou abrir)';
+  if (!msg.message || fechada(msg)) return '(mensagem que o WhatsApp nao deixou abrir)';
   const c = conteudo(msg.message) || {};
   return String(c.conversation || (c.extendedTextMessage && c.extendedTextMessage.text) ||
     (c.imageMessage && c.imageMessage.caption) || (c.videoMessage && c.videoMessage.caption) ||
@@ -69,4 +76,4 @@ function decidir(msg, meta, meus) {
 // lista negra: array de ids (so digitos/base)
 function naLista(lista, ids) { const s = new Set(lista); return ids.map(base).some(i => s.has(i)); }
 
-module.exports = { num, base, idsDoParticipante, idsDoRemetente, ePostagem, texto, decidir, naLista };
+module.exports = { num, base, idsDoParticipante, idsDoRemetente, ePostagem, temConteudo, fechada, texto, decidir, naLista };

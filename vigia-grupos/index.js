@@ -39,20 +39,30 @@ try { lista = JSON.parse(fs.readFileSync(LISTA, 'utf8')); } catch (e) { lista = 
 ['5516982147552', '5512981623289', '573011373892'].forEach(i => { if (!lista.includes(i)) lista.push(i); });
 function addLista(ids) {
   let mudou = false;
-  ids.map(L.base).filter(Boolean).forEach(i => { if (!lista.includes(i)) { lista.push(i); mudou = true; } });
+  ids.map(L.base).filter(i => i && !CFG.meus.includes(i)).forEach(i => { if (!lista.includes(i)) { lista.push(i); mudou = true; } });
   if (mudou) fs.writeFileSync(LISTA, JSON.stringify(lista, null, 1));
 }
+
+const dormir = ms => new Promise(r => setTimeout(r, ms));
+const semToken = e => String((e && e.message) || e).split(CFG.tg || '\u0000').join('***');
 
 // ---------- Telegram ----------
 async function avisar(txt) {
   log.info({ aviso: txt });
   if (!CFG.tg || !CFG.tgChat) return;
-  try {
-    await fetch('https://api.telegram.org/bot' + CFG.tg + '/sendMessage', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ chat_id: CFG.tgChat, text: txt, disable_web_page_preview: true })
-    });
-  } catch (e) { log.warn({ err: String(e) }, 'telegram falhou'); }
+  for (let t = 1; t <= 3; t++) { // 29/12: confere se o Telegram aceitou; se nao, tenta ate 3 vezes
+    let espera = 3000 * t;
+    try {
+      const r = await fetch('https://api.telegram.org/bot' + CFG.tg + '/sendMessage', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({ chat_id: CFG.tgChat, text: String(txt).slice(0, 4000), disable_web_page_preview: true })
+      });
+      if (r.ok) return;
+      if (r.status === 429) { const j = await r.json().catch(() => ({})); espera = Math.min(((j.parameters && j.parameters.retry_after) || 5) * 1000, 60000); }
+      log.warn('telegram recusou o aviso: status ' + r.status);
+    } catch (e) { log.warn({ err: semToken(e) }, 'telegram falhou'); }
+    if (t < 3) await dormir(espera);
+  }
 }
 
 async function avisarFoto(buf, legenda) {
@@ -63,100 +73,143 @@ async function avisarFoto(buf, legenda) {
     fd.append('photo', new Blob([buf], { type: 'image/png' }), 'qr.png');
     const r = await fetch('https://api.telegram.org/bot' + CFG.tg + '/sendPhoto', { method: 'POST', body: fd });
     log.info('telegram foto: status ' + r.status); // 29/12: registra se o Telegram aceitou a foto
-  } catch (e) { log.warn({ err: String(e) }, 'telegram foto falhou'); }
+  } catch (e) { log.warn({ err: semToken(e) }, 'telegram foto falhou'); }
 }
 
 // ---------- conexoes ----------
+const pausado = String(process.env.VIGIA_PAUSADO || '0') === '1';
 const S = { vigia: null, admin: null };
 const estado = { vigia: 'iniciando', admin: 'iniciando', golpes: 0, inicio: new Date().toISOString(), ultimo: null };
 
-const ultimoCodigo = {};
-const qrEnviado = {};
+// 29/12: "pareado" = o WhatsApp confirmou o aparelho (creds.account). NAO usar creds.registered: a biblioteca so liga
+// esse campo no pareamento por CODIGO; no pareamento por QR ele fica false para sempre (a queda passava em silencio).
+const pareado = c => !!(c && c.me && c.me.id && (c.account || /:\d+@/.test(c.me.id)));
+const usaQR = nome => nome === 'vigia' && String(process.env.VIGIA_QR || '0') === '1';
+function pastaDe(nome, numero) {
+  // cada chip vigia tem a sua sessao; no modo QR usa a sessao "_qr"
+  return path.join(DATA, 'sessao_' + nome + (nome === 'vigia' ? (numero === '551731550051' ? '_v2' : '_' + numero) : '')) + (usaQR(nome) ? '_qr' : '');
+}
+const conviteEnviado = {};  // QR ou codigo: no maximo 1 por execucao (pedido do dono)
+const falhas = { admin: 0, vigia: 0 }, recusas = { admin: 0, vigia: 0 }, agendado = {}, tentando = {}, nascimento = {};
+let saindo = false;
+
+// copia de seguranca da chave: se o arquivo ficar cortado (desligou no meio da gravacao), volta a ultima copia boa
+const lerCreds = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
+function guardarCopia(pasta) {
+  try {
+    const f = path.join(pasta, 'creds.json');
+    if (!pareado(lerCreds(f))) return;
+    fs.copyFileSync(f, path.join(pasta, 'copia_creds.tmp')); fs.renameSync(path.join(pasta, 'copia_creds.tmp'), path.join(pasta, 'copia_creds.json'));
+  } catch (e) { log.warn({ err: String(e) }, 'copia da chave'); }
+}
+function restaurarCopia(pasta) {
+  try {
+    const f = path.join(pasta, 'creds.json'), c = path.join(pasta, 'copia_creds.json');
+    if (!lerCreds(f) && pareado(lerCreds(c))) { fs.copyFileSync(c, f); log.warn('chave cortada: restaurei a copia de seguranca'); }
+  } catch (e) { log.warn({ err: String(e) }, 'restaurar chave'); }
+}
+
+// uma unica reconexao agendada por numero, com espera crescente (3 s ate 60 s)
+function reconectar(nome, numero, ms) {
+  if (saindo || agendado[nome]) return;
+  const espera = ms === undefined ? Math.min(3000 * Math.pow(2, Math.min(falhas[nome]++, 5)), 60000) : ms;
+  agendado[nome] = setTimeout(() => { agendado[nome] = null; ligar(nome, numero); }, espera);
+}
+async function ligar(nome, numero) {
+  if (tentando[nome]) return;
+  tentando[nome] = true;
+  try { await conectar(nome, numero); }
+  catch (e) { log.error({ err: String(e) }, 'conectar ' + nome + ' falhou'); estado[nome] = 'erro ao conectar'; tentando[nome] = false; reconectar(nome, numero); }
+  finally { tentando[nome] = false; }
+}
+
 async function conectar(nome, numero) {
-  let pasta = path.join(DATA, 'sessao_' + nome + (nome === 'vigia' ? (numero === '551731550051' ? '_v2' : '_' + numero) : ''));
-  // 29/12: no modo QR usa uma sessao nova e limpa (a antiga ficou presa nas tentativas de codigo). A antiga nao e apagada.
-  if (nome === 'vigia' && String(process.env.VIGIA_QR || '0') === '1') pasta += '_qr';  // 29/12: cada chip vigia tem a sua sessao
+  const pasta = pastaDe(nome, numero);
+  restaurarCopia(pasta);
   const { state, saveCreds } = await useMultiFileAuthState(pasta);
+  if (state.creds.me && !pareado(state.creds)) {
+    // sobra de um codigo que nao foi usado: com ela o WhatsApp derruba toda tentativa. Comeca limpo (nunca esteve conectada).
+    log.info(nome + ': limpando tentativa de pareamento incompleta');
+    fs.rmSync(pasta + '_incompleta', { recursive: true, force: true });
+    fs.renameSync(pasta, pasta + '_incompleta'); // guarda, nao apaga
+    return conectar(nome, numero);
+  }
   let version;
-  try { version = (await fetchLatestBaileysVersion()).version; } catch (e) { version = undefined; }
+  try { version = (await Promise.race([fetchLatestBaileysVersion({ timeout: 8000 }), dormir(10000).then(() => ({}))])).version; } catch (e) { version = undefined; }
   const sock = makeWASocket({
-    version, auth: state, logger: silencio,
+    ...(version ? { version } : {}), auth: state, logger: silencio,
     browser: Browsers.macOS('Chrome'),
     markOnlineOnConnect: false, syncFullHistory: false, generateHighQualityLinkPreview: false,
     shouldSyncHistoryMessage: () => false
   });
-  S[nome] = sock;
-  sock.ev.on('creds.update', saveCreds);
+  S[nome] = sock; nascimento[nome] = Date.now();
+  let gravando = Promise.resolve();
+  sock.ev.on('creds.update', () => { gravando = gravando.then(saveCreds).catch(e => log.error({ err: String(e) }, 'gravar chave ' + nome)); });
 
-  const usarQR = nome === 'vigia' && String(process.env.VIGIA_QR || '0') === '1';
-  if (!state.creds.registered && usarQR) {
+  if (!pareado(state.creds)) {
+    if (!usaQR(nome) && !numero) { await avisar('⚠️ Vigia: falta o numero de ' + nome.toUpperCase() + ' nas variaveis.'); return; }
     sock.ev.on('connection.update', async (u) => {
-      // 29/12: QR enviado UMA unica vez por execucao (pedido do dono)
-      if (!u.qr || qrEnviado[nome]) return;
-      log.info(nome + ': QR recebido do WhatsApp, enviando ao Telegram');
-      qrEnviado[nome] = true;
-      estado[nome] = 'aguardando QR';
-      await avisarFoto(await require('qrcode').toBuffer(u.qr, { width: 600, margin: 2 }),
-        '📷 Vigia — conectar o chip VIGIA pelo QR:\nNo celular do chip: WhatsApp > ⋮ > Aparelhos conectados > Conectar aparelho e aponte a câmera para este QR (abra o Telegram no computador). Vale cerca de 1 minuto. Este QR e enviado UMA vez so.');
-    });
-  }
-  if (!state.creds.registered && !usarQR) {
-    if (!numero) { await avisar('⚠️ Vigia: falta o numero de ' + nome.toUpperCase() + ' nas variaveis.'); return; }
-    setTimeout(async () => {
+      // so pede quando o WhatsApp ja respondeu (evento qr): pedir antes da "Connection Closed"
+      if (!u.qr || conviteEnviado[nome]) return;
+      conviteEnviado[nome] = true;
       try {
-        // 29/12: no maximo 1 codigo a cada 3 min (antes, cada queda gerava um codigo novo e invalidava o anterior)
-        if (Date.now() - (ultimoCodigo[nome] || 0) < 180000) { log.info('codigo recente ainda valido, nao peco outro'); return; }
-        if (S[nome] !== sock) return;
-        ultimoCodigo[nome] = Date.now();
-        const cod = await sock.requestPairingCode(numero);
-        estado[nome] = 'aguardando codigo ' + cod;
-        await avisar('🔗 Vigia — conectar o numero ' + nome.toUpperCase() + ' (+' + numero + '):\n\n' +
-          'No celular desse numero: WhatsApp > ⋮ > Aparelhos conectados > Conectar aparelho > "Conectar com numero de telefone" e digite:\n\n' + cod +
-          '\n\n(o codigo vale poucos minutos; se expirar, eu mando outro)');
-      } catch (e) { log.warn({ err: String(e) }, 'codigo de pareamento falhou'); }
-    }, 4000);
-    // se ninguem digitar o codigo em 5 min, gera outro
-    setTimeout(() => { if (!state.creds.registered && S[nome] === sock) { try { sock.end(new Error('codigo expirou')); } catch (e) {} } }, 300000);
+        if (usaQR(nome)) {
+          log.info(nome + ': QR recebido do WhatsApp, enviando ao Telegram');
+          estado[nome] = 'aguardando QR';
+          await avisarFoto(await require('qrcode').toBuffer(u.qr, { width: 600, margin: 2 }),
+            '📷 Vigia — conectar o chip VIGIA pelo QR:\nNo celular do chip: WhatsApp > ⋮ > Aparelhos conectados > Conectar aparelho e aponte a câmera para este QR (abra o Telegram no computador). Vale cerca de 1 minuto. Este QR e enviado UMA vez so.');
+        } else {
+          const cod = await sock.requestPairingCode(numero);
+          estado[nome] = 'aguardando codigo';
+          await avisar('🔗 Vigia — conectar o numero ' + nome.toUpperCase() + ' (+' + numero + '):\n\n' +
+            'No celular desse numero: WhatsApp > ⋮ > Aparelhos conectados > Conectar aparelho > "Conectar com numero de telefone" e digite:\n\n' + cod +
+            '\n\n(vale cerca de 2 minutos; e enviado UMA vez so)');
+        }
+      } catch (e) { log.warn({ err: semToken(e) }, 'convite de pareamento falhou'); }
+    });
   }
 
   sock.ev.on('connection.update', async (u) => {
+    if (S[nome] !== sock) return; // conexao antiga, ja substituida
     if (u.connection === 'open') {
-      estado[nome] = 'conectado';
-      // 29/12: o proprio numero tambem aparece por um id "lid" (ex.: 10304499011598@lid). Conta como meu.
-      try {
-        const meusIds = [sock.user && sock.user.id, sock.user && sock.user.lid].filter(Boolean).map(L.base);
-        log.info(nome + ' conectado com os ids ' + meusIds.join(' / ')); // 29/12: so no log (era aviso no Telegram)
-        meusIds.forEach(i => { if (!CFG.meus.includes(i)) CFG.meus.push(i); });
-        const antes = lista.length;
-        lista = lista.filter(i => !CFG.meus.includes(i));
-        if (lista.length !== antes) { fs.writeFileSync(LISTA, JSON.stringify(lista, null, 1)); }
-        setTimeout(async () => { // desfaz bloqueios errados entre os meus numeros
-          for (const s2 of [S.admin, S.vigia]) for (const i of CFG.meus) { if (!s2) continue;
-            for (const suf of ['@s.whatsapp.net', '@lid']) { try { await s2.updateBlockStatus(i + suf, 'unblock'); } catch (e) {} } }
-        }, 20000);
-      } catch (e) { log.warn({ err: String(e) }, 'ids proprios'); }
+      estado[nome] = 'conectado'; falhas[nome] = 0; recusas[nome] = 0;
+      aprenderMeus([sock.user && sock.user.id, sock.user && sock.user.lid]);
+      log.info(nome + ' conectado com os ids ' + idsDe(nome).join(' / '));
       log.info(nome + ' conectado');
-      if (nome === 'admin') setTimeout(varrerLista, 15000);
+      gravando.then(() => guardarCopia(pasta));
+      setTimeout(() => desbloquearMeus(nome, sock), 20000);
+      if (nome === 'admin') { setTimeout(varrerLista, 15000); setTimeout(rebaixarPendentes, 10000); }
+      setTimeout(conferirGrupos, 60000);
     }
     if (u.connection === 'close') {
       const cod = u.lastDisconnect && u.lastDisconnect.error && u.lastDisconnect.error.output && u.lastDisconnect.error.output.statusCode;
       estado[nome] = 'desconectado (' + cod + ')';
-      log.info(nome + ' desconectou, motivo ' + cod); // 29/12: registra o motivo da queda
-      if (S[nome] !== sock) return; // conexao antiga, ja substituida
-      if (!state.creds.registered) {
-        // ainda nao conectado: reconecta com a mesma chave e pede um codigo novo (sem apagar nada)
-        setTimeout(() => conectar(nome, numero).catch(e => log.error(e)), 15000);
-        return;
+      log.info(nome + ' desconectou, motivo ' + cod);
+      await gravando; // a chave precisa estar no disco antes de reconectar (importante logo depois do QR)
+      if (!pareado(state.creds)) {
+        if (conviteEnviado[nome]) { estado[nome] = 'esperando novo pareamento'; log.info(nome + ': convite venceu sem uso; nao mando outro sozinho'); return; }
+        return reconectar(nome, numero);
       }
+      if (cod === DisconnectReason.restartRequired) return reconectar(nome, numero, 1500); // normal logo depois de parear
       if (cod === DisconnectReason.loggedOut) {
-        await avisar('❌ Vigia: o numero ' + nome.toUpperCase() + ' foi desconectado do WhatsApp. Vou pedir um novo codigo.');
-        try { fs.rmSync(pasta, { recursive: true, force: true }); } catch (e) {}
+        // confirma antes de descartar: so depois de 2 recusas seguidas a sessao e considerada perdida
+        if (++recusas[nome] < 2) return reconectar(nome, numero, 5000);
+        recusas[nome] = 0;
+        const velha = pasta + '_perdida';
+        try { fs.rmSync(velha, { recursive: true, force: true }); fs.renameSync(pasta, velha); } catch (e) { log.error({ err: String(e) }, 'guardar sessao perdida'); }
+        await avisar('❌ Vigia: o numero ' + nome.toUpperCase() + ' foi desconectado do WhatsApp. ' + (nome === 'vigia' ? 'Sem ele o golpe NAO e visto.' : 'Sem ele o golpe NAO e apagado.') + (conviteEnviado[nome] ? ' Me peca para conectar de novo.' : ' Vou mandar 1 convite para conectar de novo.'));
+        queda[nome].avisou = true;
+        if (conviteEnviado[nome]) { estado[nome] = 'esperando novo pareamento'; return; }
+        return reconectar(nome, numero, 5000);
       }
-      setTimeout(() => conectar(nome, numero).catch(e => log.error(e)), cod === DisconnectReason.loggedOut ? 5000 : 3000);
-      setTimeout(() => { if (estado[nome] !== 'conectado') avisar('⚠️ Vigia: o numero ' + nome.toUpperCase() + ' esta sem conexao ha 3 min (' + estado[nome] + ').'); }, 180000);
+      reconectar(nome, numero, cod === DisconnectReason.connectionReplaced ? 60000 : undefined);
     }
   });
 
+  // qualquer mudanca no grupo descarta os dados guardados (quem e admin, se so admin posta)
+  sock.ev.on('groups.update', l => (l || []).forEach(g => { if (g && g.id && !g.participants) metaCache.delete(g.id); }));
+  sock.ev.on('group-participants.update', ev => metaCache.delete(ev.id));
+  if (nome === 'vigia') sock.ws.on('CB:message', node => { try { anotarTipo(node); } catch (e) {} });
   if (nome === 'vigia') sock.ev.on('messages.upsert', ({ messages, type }) => messages.forEach(m => {
     // 29/12: registra no log TODA mensagem de grupo que o vigia recebe (para saber se o golpe chega ate ele)
     try { const k = m.key || {}; if ((k.remoteJid || '').endsWith('@g.us')) log.info({ rec: 1, g: k.remoteJid, de: k.participant, alt: k.participantAlt || k.participantPn, tipo: m.message ? Object.keys(m.message).join(',') : ('stub' + m.messageStubType), up: type }, 'msg grupo'); } catch (e) {}
@@ -168,16 +221,35 @@ async function conectar(nome, numero) {
 
 // metadados do grupo vistos pelo ADMIN (com cache de 10 min)
 const metaCache = new Map();
+// 29/12: aprende os outros ids (lid) dos MEUS numeros, para nunca agir contra eles
+function aprenderMeus(ids) {
+  ids.filter(Boolean).map(L.base).forEach(i => { if (i && !CFG.meus.includes(i)) CFG.meus.push(i); });
+  const antes = lista.length;
+  lista = lista.filter(i => !CFG.meus.includes(i));
+  if (lista.length !== antes) try { fs.writeFileSync(LISTA, JSON.stringify(lista, null, 1)); } catch (e) {}
+}
+function aprenderDoGrupo(m) {
+  ((m && m.participants) || []).forEach(p => { const i = L.idsDoParticipante(p); if (i.some(x => CFG.meus.includes(x)) && i.some(x => !CFG.meus.includes(x))) aprenderMeus(i); });
+  return m;
+}
+function idsDe(nome) {
+  const u = (S[nome] && S[nome].user) || {};
+  return [...new Set([CFG[nome], L.base(u.id), L.base(u.lid)].filter(Boolean))];
+}
+async function desbloquearMeus(nome, sock) { // desfaz bloqueio errado entre os meus numeros (so mexe se existir)
+  try { for (const j of await sock.fetchBlocklist()) if (CFG.meus.includes(L.base(j))) await sock.updateBlockStatus(j, 'unblock'); }
+  catch (e) { log.warn({ err: String(e) }, 'conferir bloqueios ' + nome); }
+}
 async function meta(jid, forcar) {
   const c = metaCache.get(jid);
   if (!forcar && c && Date.now() - c.t < 600000) return c.m;
   if (!S.admin || estado.admin !== 'conectado') return c ? c.m : null;
-  try { const m = await S.admin.groupMetadata(jid); metaCache.set(jid, { t: Date.now(), m }); return m; }
+  try { const m = aprenderDoGrupo(await S.admin.groupMetadata(jid)); metaCache.set(jid, { t: Date.now(), m }); return m; }
   catch (e) { return null; } // admin nao esta nesse grupo
 }
 
 function souAdmin(m) {
-  return !!(m && (m.participants || []).some(p => p.admin && L.idsDoParticipante(p).includes(CFG.admin)));
+  return !!(m && (m.participants || []).some(p => p.admin && L.idsDoParticipante(p).some(i => idsDe('admin').includes(i))));
 }
 
 function participanteNoGrupo(m, ids) {
@@ -189,31 +261,79 @@ const DIAG = path.join(DATA, 'avisos_fechadas.json');
 const diag = new Map((() => { try { return Object.entries(JSON.parse(fs.readFileSync(DIAG, 'utf8'))); } catch (e) { return []; } })());
 function salvarDiag() { try { const o = {}; const lim = Date.now() - 2 * 86400000; diag.forEach((v, k) => { if (v > lim) o[k] = v; }); fs.writeFileSync(DIAG, JSON.stringify(o)); } catch (e) {} }
 const cifradas = new Map();
-async function tratarFechada(msg) { msg._fechada = true; vistos.add(msg.key.id); return tratarCore(msg); }
+// 29/12: tipo que o WhatsApp declara no envelope. Serve so para mensagem que NAO abriu: reacao e voto de membro
+// tambem chegam fechados e nao sao golpe.
+const tiposEnvelope = new Map();
+function anotarTipo(node) {
+  const a = (node && node.attrs) || {};
+  if (!a.id || !String(a.from || '').endsWith('@g.us')) return;
+  const filhos = Array.isArray(node.content) ? node.content : [];
+  const voto = filhos.some(c => c && c.tag === 'meta' && c.attrs && c.attrs.polltype === 'vote');
+  tiposEnvelope.set(a.id, a.type === 'reaction' ? 'reacao' : voto ? 'voto' : 'outro');
+  if (tiposEnvelope.size > 3000) tiposEnvelope.delete(tiposEnvelope.keys().next().value);
+}
+
+const fechadasAvisadas = new Set();
+function marcar(conj, id) { conj.add(id); if (conj.size > 5000) conj.delete(conj.values().next().value); }
+
 async function tratar(msg) {
   const id = msg.key && msg.key.id;
   if (!id || vistos.has(id)) return;
   const jid = msg.key.remoteJid || '';
   if (!jid.endsWith('@g.us')) return;
-  // 29/12: mensagem que ainda nao abriu (reacao de membro, chave atrasada...) NAO entra em 'vistos':
-  // o WhatsApp costuma mandar de novo ja aberta. So avisa se em 90 s ela continuar fechada.
-  if (!msg.message && msg.messageStubType === 2) {
-    if (entrouHaPouco(L.idsDoRemetente(msg))) { vistos.add(id); msg._recente = true; return tratarCore(msg); }
-    if (cifradas.has(id)) return;
+  // mensagem que ainda nao abriu NAO entra em 'vistos': o WhatsApp costuma mandar de novo ja aberta, e ai ela e tratada.
+  if (L.fechada(msg)) {
+    if (['reacao', 'voto'].includes(tiposEnvelope.get(id))) return;
+    if (entrouHaPouco(L.idsDoRemetente(msg))) { marcar(vistos, id); msg._recente = true; return tratarCore(msg); }
+    if (cifradas.has(id) || fechadasAvisadas.has(id)) return;
     cifradas.set(id, Date.now());
-    setTimeout(() => { if (!vistos.has(id)) tratarFechada(msg).catch(e => log.error(e)); cifradas.delete(id); }, 90000);
+    setTimeout(() => {
+      cifradas.delete(id);
+      if (vistos.has(id)) return;
+      marcar(fechadasAvisadas, id); // so evita repetir o aviso; se abrir depois, ainda e tratada
+      tratarCore(msg).catch(e => log.error({ err: String(e) }, 'tratar fechada'));
+    }, 90000);
     return;
   }
-  vistos.add(id); if (vistos.size > 5000) vistos.clear();
+  marcar(vistos, id);
   return tratarCore(msg);
 }
+
+// pede a mudanca e CONFERE a resposta: o WhatsApp responde "recusado" por pessoa, sem dar erro
+async function mudar(jid, quem, acao) {
+  const r = await S.admin.groupParticipantsUpdate(jid, [quem], acao);
+  const ruim = (r || []).find(x => String(x.status) !== '200');
+  if (ruim) { const e = new Error('WhatsApp recusou, codigo ' + ruim.status); e.status = String(ruim.status); throw e; }
+}
+const mostrar = p => L.base(p.jid || p.phoneNumber || p.id);
+const erro = e => String((e && e.message) || e).slice(0, 60);
+async function esperarConexao(nome, ms) { const fim = Date.now() + ms; while (estado[nome] !== 'conectado' && Date.now() < fim) await dormir(1000); return estado[nome] === 'conectado'; }
+
+// chip vigia promovido por instantes: fica anotado em disco; se o robo cair no meio, tira o admin quando voltar
+const PEND = path.join(DATA, 'vigia_admin_temporario.json');
+let pendentes = {}; try { pendentes = JSON.parse(fs.readFileSync(PEND, 'utf8')) || {}; } catch (e) { pendentes = {}; }
+const ocupado = new Set();
+function gravarPend() { try { fs.writeFileSync(PEND, JSON.stringify(pendentes)); } catch (e) { log.warn({ err: String(e) }, 'gravar pendentes'); } }
+async function rebaixar(jid, quem) { await mudar(jid, quem, 'demote'); delete pendentes[jid]; gravarPend(); }
+async function rebaixarPendentes() {
+  if (estado.admin !== 'conectado') return;
+  for (const jid of Object.keys(pendentes)) { if (ocupado.has(jid)) continue;
+    try {
+      const g = await meta(jid, true), pv = g && participanteNoGrupo(g, [L.base(pendentes[jid]), ...idsDe('vigia')]);
+      if (g && (!pv || !pv.admin)) { delete pendentes[jid]; gravarPend(); continue; } // ja esta como membro comum
+      await rebaixar(jid, pendentes[jid]); log.info('chip vigia voltou a membro comum em ' + jid); } catch (e) { log.warn({ err: erro(e) }, 'tirar admin temporario'); } }
+}
+
+const punidos = new Map(); // jid|id -> hora (as outras mensagens do mesmo golpista ainda precisam ser apagadas)
+function punidoHaPouco(jid, ids) { return ids.some(i => Date.now() - (punidos.get(jid + '|' + i) || 0) < 15 * 60000); }
 
 async function tratarCore(msg) {
   const id = msg.key.id, jid = msg.key.remoteJid;
   let m = await meta(jid);
-  if (!m && S.vigia) { try { m = await S.vigia.groupMetadata(jid); } catch (e) {} } // admin fora do grupo: usa a visao do vigia
+  if (!m && S.vigia) { try { m = aprenderDoGrupo(await S.vigia.groupMetadata(jid)); } catch (e) {} } // admin fora do grupo: usa a visao do vigia
   let d = L.decidir(msg, m, CFG.meus);
   if (d.agir) { const f = await meta(jid, true); if (f) m = f; d = L.decidir(msg, m, CFG.meus); } // confirma com dados frescos
+  const nomeG = (m && m.subject) || jid;
   if (!d.agir) {
     // diagnostico: avisa (no maximo 1x a cada 15 min por motivo) quando ignora algo suspeito
     const rem = L.idsDoRemetente(msg);
@@ -221,73 +341,107 @@ async function tratarCore(msg) {
     if (!meu && !msg.key.fromMe && ['grupo nao monitorado', 'sem remetente'].includes(d.motivo)) {
       const k = d.motivo + jid;
       if (Date.now() - (diag.get(k) || 0) > 15 * 60000) { diag.set(k, Date.now());
-        await avisar('🔎 Vigia (diagnostico): ignorei uma mensagem em ' + ((m && m.subject) || jid) + ' de +' + (rem[0] || '?') + ' — motivo: ' + d.motivo + '. Me mande este aviso.'); }
+        await avisar('🔎 Vigia (diagnostico): ignorei uma mensagem em ' + nomeG + ' de +' + (rem[0] || '?') + ' — motivo: ' + d.motivo + '. Me mande este aviso.'); }
     }
     return;
   }
 
-  estado.golpes++; estado.ultimo = new Date().toISOString();
-  const quem = d.remetente[0];
-  const res = [];
   const p = participanteNoGrupo(m, d.remetente);
-  const alvo = (p && p.id) || msg.key.participant;
-
+  const ids = [...new Set([...d.remetente, ...(p ? L.idsDoParticipante(p) : [])])];
   if (p && p.admin) return; // seguranca: nunca age contra um admin
-  if ((p && L.idsDoParticipante(p).some(i => CFG.meus.includes(i))) || d.remetente.some(i => CFG.meus.includes(i))) return; // nunca contra os meus
-  if (!msg.message && !msg._recente) {
-    // 29/12: mensagem que nao abre -> SO avisa (o robo confundiu o proprio chip vigia com golpista)
-    const k = 'cifra' + quem;   // 29/12: no maximo 1 aviso por numero a cada 24 h
+  if (ids.some(i => CFG.meus.includes(i))) return; // nunca contra os meus
+  const quem = p ? mostrar(p) : d.remetente[0];
+  if (L.fechada(msg) && !msg._recente) {
+    // mensagem que nao abre -> SO avisa
+    const k = 'cifra' + quem;   // no maximo 1 aviso por numero a cada 24 h
     if (Date.now() - (diag.get(k) || 0) > 24 * 3600000) { diag.set(k, Date.now()); salvarDiag();
-      await avisar('🔎 Possivel golpe em ' + ((m && m.subject) || jid) + ' de +' + quem + ' (mensagem que o WhatsApp nao deixou abrir). NAO agi: confira no grupo.\n[ids: ' + d.remetente.join(',') + ' | membro: ' + (p ? L.idsDoParticipante(p).join(',') + (p.admin ? ' admin' : ' comum') : 'nao achado') + ']'); }
-    estado.golpes--; return;
-  }
-  if (!p) {
-    // nao achei o remetente na lista de membros (pode ser formato de id diferente): so aviso, nao removo ninguem
-    await avisar('🚨 Possivel golpe em ' + ((m && m.subject) || jid) + ' de +' + quem + ', mas nao achei esse numero na lista de membros, entao NAO agi. Mensagem: ' + L.texto(msg));
+      await avisar('🔎 Possivel golpe em ' + nomeG + ' de +' + quem + ' (mensagem que o WhatsApp nao deixou abrir). NAO agi: confira no grupo.\n[ids: ' + ids.join(',') + ' | membro: ' + (p ? 'comum' : 'nao achado') + ']'); }
     return;
   }
-  if (CFG.modo === 'ativo' && souAdmin(m)) {
-    const chave = { remoteJid: jid, fromMe: false, id, participant: msg.key.participant };
+  if (!p && !punidoHaPouco(jid, ids)) {
+    // nao achei o remetente na lista de membros (pode ser formato de id diferente): so aviso, nao removo ninguem
+    await avisar('🚨 Possivel golpe em ' + nomeG + ' de +' + quem + ', mas nao achei esse numero na lista de membros, entao NAO agi. Mensagem: ' + L.texto(msg));
+    return;
+  }
+  if (!filas.has(jid)) filas.set(jid, []);
+  filas.get(jid).push({ msg, m, p, ids, quem });
+  if (!ocupado.has(jid)) { ocupado.add(jid); rodarFila(jid); }
+}
+function rodarFila(jid) {
+  esvaziarFila(jid).catch(e => log.error({ err: String(e) }, 'fila')).finally(() => { if (filas.get(jid).length) rodarFila(jid); else ocupado.delete(jid); });
+}
+
+// 29/12: um grupo por vez. Varias mensagens seguidas do golpista sao apagadas numa unica promocao do chip vigia.
+const filas = new Map();
+async function esvaziarFila(jid) {
+  const fila = filas.get(jid);
+  while (fila.length) { const lote = fila.splice(0); try { await agir(jid, lote, fila); } catch (e) { log.error({ err: String(e) }, 'agir'); await avisar('⚠️ Vigia: erro ao tratar golpe em ' + ((lote[0].m && lote[0].m.subject) || jid) + ' (' + erro(e) + '). Confira o grupo.'); } }
+}
+
+async function agir(jid, lote, fila) {
+  const res = [], m = lote[0].m, nomeG = (m && m.subject) || jid;
+  estado.golpes++; estado.ultimo = new Date().toISOString();
+  const marcarPunidos = l => l.forEach(x => x.ids.forEach(i => punidos.set(jid + '|' + i, Date.now())));
+  marcarPunidos(lote);
+  const ativo = CFG.modo === 'ativo', podeAgir = ativo && souAdmin(m);
+  if (podeAgir) {
+    const chave = x => ({ remoteJid: jid, fromMe: false, id: x.msg.key.id, participant: x.msg.key.participant });
+    if (!(await esperarConexao('admin', 120000))) res.push('⚠️ numero admin sem conexao');
     // o VIGIA recebeu a mensagem: vira admin por instantes, apaga e volta a ser membro comum
-    const pv = participanteNoGrupo(m, [CFG.vigia]);
-    let apagou = false;
-    if (pv && S.vigia && estado.vigia === 'conectado') {
+    const pv = participanteNoGrupo(m, idsDe('vigia'));
+    const feitas = new Set();
+    if (pv && S.vigia && (await esperarConexao('vigia', 20000))) {
       let promovido = false;
       try {
-        if (!pv.admin) { await S.admin.groupParticipantsUpdate(jid, [pv.id], 'promote'); promovido = true; await new Promise(r => setTimeout(r, 2500)); }
-        await S.vigia.sendMessage(jid, { delete: chave });
-        apagou = true; res.push('🗑️ mensagem apagada (pelo chip vigia, como admin temporario)');
-      } catch (e) { res.push('⚠️ vigia nao conseguiu apagar (' + String(e.message || e).slice(0, 60) + ')'); }
+        if (!pv.admin) { pendentes[jid] = pv.id; gravarPend(); promovido = true;
+          try { await mudar(jid, pv.id, 'promote'); } catch (e) { if (e.status) { promovido = false; delete pendentes[jid]; gravarPend(); } throw e; }
+          await dormir(2500); }
+        for (let volta = 0; volta < 2; volta++) {
+          if (volta) { const mais = fila.splice(0); if (!mais.length) break; marcarPunidos(mais); lote.push(...mais); } // chegaram durante a espera
+          for (const x of lote) { if (feitas.has(x)) continue; await S.vigia.sendMessage(jid, { delete: chave(x) }); feitas.add(x); }
+        }
+      } catch (e) { res.push('⚠️ vigia nao conseguiu apagar (' + erro(e) + ')'); }
       finally {
-        if (promovido) {
-          for (let t = 1; t <= 3; t++) {
-            try { await S.admin.groupParticipantsUpdate(jid, [pv.id], 'demote'); res.push('↩️ chip vigia voltou a membro comum'); break; }
-            catch (e) { if (t === 3) res.push('⚠️ NAO consegui tirar o admin do chip vigia: tire manualmente'); else await new Promise(r => setTimeout(r, 2000)); }
-          }
+        if (promovido) for (let t = 1; t <= 3; t++) {
+          try { await rebaixar(jid, pv.id); res.push('↩️ chip vigia voltou a membro comum'); break; }
+          catch (e) { if (t === 3) res.push('⚠️ ainda nao tirei o admin do chip vigia: sigo tentando a cada minuto'); else await dormir(2000); }
         }
       }
+      if (feitas.size) res.unshift('🗑️ ' + (feitas.size > 1 ? feitas.size + ' mensagens apagadas' : 'mensagem apagada') + ' (pelo chip vigia, como admin temporario)');
     } else res.push('⚠️ chip vigia nao esta nesse grupo ou desconectado');
-    if (!apagou) {
-      try { await S.admin.sendMessage(jid, { delete: chave }); res.push('🗑️ ordem de apagar enviada pelo admin'); }
-      catch (e) { res.push('⚠️ nao consegui apagar (' + String(e.message || e).slice(0, 60) + ')'); }
+    for (const x of lote) if (!feitas.has(x)) {
+      try { await S.admin.sendMessage(jid, { delete: chave(x) }); res.push('🗑️ ordem de apagar enviada pelo admin'); }
+      catch (e) { res.push('⚠️ nao consegui apagar (' + erro(e) + ')'); }
     }
-    try { await S.admin.groupParticipantsUpdate(jid, [alvo], 'remove'); res.push('🚪 removido do grupo'); }
-    catch (e) { res.push('⚠️ nao consegui remover (' + String(e.message || e).slice(0, 60) + ')'); }
-    for (const s of [S.admin, S.vigia]) { try { await s.updateBlockStatus(alvo, 'block'); } catch (e) {} }
-    res.push('⛔ bloqueado');
-  } else if (CFG.modo !== 'ativo') res.push('🧪 MODO TESTE: so avisei, nao apaguei nem removi');
+  } else if (!ativo) res.push('🧪 MODO TESTE: so avisei, nao apaguei nem removi');
   else res.push('⚠️ o numero admin nao e admin desse grupo: nao consegui agir');
 
-  if (CFG.modo === 'ativo' && souAdmin(m)) {
-    const ok = await alertarGrupo(jid);
-    res.push(ok ? '📣 alerta de golpe enviado no grupo' : '⏳ alerta no grupo ja enviado ha pouco (nao repeti)');
+  // cada golpista uma vez
+  const pessoas = new Map(); lote.forEach(x => { if (x.p && !pessoas.has(x.p.id)) pessoas.set(x.p.id, x); });
+  for (const x of pessoas.values()) {
+    if (podeAgir) {
+      let saiu = false;
+      for (let t = 1; t <= 2 && !saiu; t++) {
+        try { await mudar(jid, x.p.id, 'remove'); saiu = true; res.push('🚪 removido do grupo'); }
+        catch (e) { if (e.status === '404') { saiu = true; res.push('🚪 ja tinha saido do grupo'); } else if (t === 2) res.push('⚠️ NAO consegui remover (' + erro(e) + '): remova manualmente'); else await dormir(2000); }
+      }
+      let bloqueou = false;
+      for (const s of [S.admin, S.vigia]) for (const alvo of [...new Set([x.p.id, x.p.jid, x.p.lid].filter(Boolean))]) {
+        try { await s.updateBlockStatus(alvo, 'block'); bloqueou = true; break; } catch (e) {}
+      }
+      res.push(bloqueou ? '⛔ bloqueado' : '⚠️ o WhatsApp nao aceitou o bloqueio');
+    }
+    addLista(x.ids);
+    res.push('📛 na lista negra');
   }
-  addLista(d.remetente);
-  res.push('📛 na lista negra');
-  if (CFG.modo === 'ativo') removerDosOutros(d.remetente, jid).catch(() => {});
+  if (podeAgir) {
+    const ok = await alertarGrupo(jid);
+    res.push(ok ? '📣 alerta de golpe enviado no grupo' : ok === null ? '⚠️ nao consegui enviar o alerta no grupo' : '⏳ alerta no grupo ja enviado ha pouco (nao repeti)');
+  }
+  if (ativo) for (const x of pessoas.values()) removerDosOutros(x.ids, jid).catch(e => log.warn({ err: String(e) }, 'remover dos outros'));
 
-  await avisar('🚨 GOLPE DETECTADO\n\nGrupo: ' + ((m && m.subject) || jid) + '\nNumero: +' + quem +
-    '\nMensagem: ' + L.texto(msg) + '\n\n' + res.join('\n') +
+  await avisar('🚨 GOLPE DETECTADO\n\nGrupo: ' + nomeG + '\nNumero: +' + [...new Set(lote.map(x => x.quem))].join(', +') +
+    '\nMensagem: ' + L.texto(lote[0].msg) + '\n\n' + res.join('\n') +
     '\n\n👉 Denuncie o numero no WhatsApp (o robo nao consegue denunciar sozinho).');
 }
 
@@ -298,22 +452,29 @@ const TEXTO_ALERTA = process.env.ALERTA_TEXTO || ('⚠️ *ATENÇÃO: GOLPE APAG
   '❌ Não clique, não se cadastre e não faça Pix.\n✅ Só postamos pelo número do administrador: *+55 17 98112-2524*\n\n💜 Equipe Achados Futrica');
 async function alertarGrupo(jid) {
   if (Date.now() - (ultimoAlerta.get(jid) || 0) < 30 * 60000) return false;
-  ultimoAlerta.set(jid, Date.now());
   try {
     await S.admin.sendMessage(jid, { text: TEXTO_ALERTA }); // so texto (imagem chegava como "Aguardando mensagem")
+    ultimoAlerta.set(jid, Date.now());
     return true;
-  } catch (e) { log.warn({ err: String(e) }, 'alerta no grupo falhou'); return false; }
+  } catch (e) { log.warn({ err: String(e) }, 'alerta no grupo falhou'); return null; }
 }
 
 // tira o golpista de todos os outros grupos onde o admin e admin
 async function removerDosOutros(ids, exceto) {
   const todos = await S.admin.groupFetchAllParticipating();
+  Object.values(todos).forEach(aprenderDoGrupo);
+  const ruins = ids.map(L.base).filter(i => i && !CFG.meus.includes(i));
   for (const jid of Object.keys(todos)) {
     if (jid === exceto) continue;
     const m = todos[jid];
     if (!souAdmin(m)) continue;
-    const p = participanteNoGrupo(m, ids.map(L.base));
-    if (p && !p.admin) { try { await S.admin.groupParticipantsUpdate(jid, [p.id], 'remove'); await avisar('🚪 Vigia: removi +' + L.base(p.id) + ' (lista negra) do grupo ' + m.subject); } catch (e) {} }
+    for (const p of (m.participants || [])) { // 29/12: todos os da lista, nao so o primeiro de cada grupo
+      const i = L.idsDoParticipante(p);
+      if (p.admin || i.some(x => CFG.meus.includes(x)) || !i.some(x => ruins.includes(x))) continue;
+      try { await mudar(jid, p.id, 'remove'); addLista(i); await avisar('🚪 Vigia: removi +' + mostrar(p) + ' (lista negra) do grupo ' + m.subject); }
+      catch (e) { log.warn({ err: String(e) }, 'remover da lista negra em ' + m.subject); }
+      await dormir(1500);
+    }
   }
 }
 
@@ -331,13 +492,16 @@ function entrouHaPouco(ids) { return ids.map(L.base).some(i => entradas.has(i) &
 async function entrou(ev) {
   if (ev.action === 'add') registrarEntrada((ev.participants || []).flatMap(x => typeof x === 'string' ? [x] : [x.id, x.phoneNumber, x.lid]).filter(Boolean));
   if (ev.action !== 'add' || CFG.modo !== 'ativo') return;
-  const ids = (ev.participants || []).map(x => typeof x === 'string' ? x : (x.id || x.phoneNumber || ''));
-  const ruins = ids.filter(i => L.naLista(lista, [i]));
-  if (!ruins.length) return;
+  // 29/12: nos grupos novos o WhatsApp avisa so o id interno (lid); busca o telefone na lista do grupo para comparar
+  const ids = (ev.participants || []).flatMap(x => typeof x === 'string' ? [x] : [x.id, x.phoneNumber, x.lid]).filter(Boolean).map(L.base);
   const m = await meta(ev.id, true);
-  if (!souAdmin(m)) return;
-  try { await S.admin.groupParticipantsUpdate(ev.id, ruins, 'remove'); await avisar('🚪 Vigia: numero da lista negra tentou entrar em ' + ((m && m.subject) || ev.id) + ' e foi removido: +' + ruins.map(L.base).join(', +')); }
-  catch (e) { log.warn({ err: String(e) }, 'remover lista negra falhou'); }
+  if (!m || !souAdmin(m)) return;
+  for (const p of (m.participants || [])) {
+    const i = L.idsDoParticipante(p);
+    if (p.admin || !i.some(x => ids.includes(x)) || i.some(x => CFG.meus.includes(x)) || !L.naLista(lista, i)) continue;
+    try { await mudar(ev.id, p.id, 'remove'); addLista(i); await avisar('🚪 Vigia: numero da lista negra tentou entrar em ' + (m.subject || ev.id) + ' e foi removido: +' + mostrar(p)); }
+    catch (e) { log.warn({ err: String(e) }, 'remover lista negra falhou'); }
+  }
 }
 
 // a cada 30 min confere se algum numero da lista negra esta nos grupos
@@ -348,19 +512,45 @@ async function varrerLista() {
 setInterval(varrerLista, 30 * 60000);
 
 // 29/12: confere se o chip vigia esta em todos os grupos do admin (sem ele, o golpe nao e visto)
-let ultimaConferencia = '';
+let ultimaConferencia = '', ultimoCego = '';
+// 29/12: grupos sem divulgacao, onde o dono nao quer o chip vigia (nao avisa sobre eles)
+const SEM_VIGIA = ['Achados Futrica Casa/Cozinha G1', 'Criação cupons achados'].map(x => x.normalize('NFC').trim().toLowerCase());
+const dispensado = g => SEM_VIGIA.includes(String((g && g.subject) || '').normalize('NFC').trim().toLowerCase());
 async function conferirGrupos() {
   if (estado.admin !== 'conectado' || estado.vigia !== 'conectado') return;
   try {
     const ga = await S.admin.groupFetchAllParticipating(), gv = await S.vigia.groupFetchAllParticipating();
-    const faltam = Object.keys(ga).filter(j => souAdmin(ga[j]) && !gv[j]).map(j => ga[j].subject);
+    Object.values(ga).forEach(aprenderDoGrupo);
+    const meusGrupos = Object.keys(ga).filter(j => souAdmin(ga[j]));
+    const faltam = meusGrupos.filter(j => !gv[j] && !dispensado(ga[j])).map(j => ga[j].subject);
+    // chip vigia como admin nao enxerga o golpe (o WhatsApp esconde dos admins)
+    const cegos = meusGrupos.filter(j => gv[j] && !ocupado.has(j) && !pendentes[j] && ((participanteNoGrupo(ga[j], idsDe('vigia')) || {}).admin)).map(j => ga[j].subject);
+    const chaveCego = cegos.sort().join('|');
+    if (chaveCego && chaveCego !== ultimoCego) await avisar('⚠️ Vigia: o chip vigia (+' + CFG.vigia + ') esta como ADMIN nestes grupos e assim NAO enxerga o golpe:\n• ' + cegos.join('\n• ') + '\nTire o admin dele (deixe como membro comum).');
+    ultimoCego = chaveCego;
     const chave = faltam.sort().join('|');
     if (chave && chave !== ultimaConferencia) await avisar('⚠️ Vigia: o chip vigia (+' + CFG.vigia + ') NAO esta nestes grupos, entao golpe neles nao e visto:\n• ' + faltam.join('\n• ') + '\nAdicione o chip como membro comum.');
     ultimaConferencia = chave;
   } catch (e) { log.warn({ err: String(e) }, 'conferir grupos'); }
 }
-setTimeout(conferirGrupos, 90000);
-setInterval(conferirGrupos, 6 * 3600000);
+setInterval(conferirGrupos, 3600000);
+
+// ---------- aviso de queda: 1 aviso por queda (depois de 3 min) e 1 quando volta ----------
+const queda = { admin: { desde: Date.now(), avisou: false }, vigia: { desde: Date.now(), avisou: false } };
+setInterval(() => {
+  for (const nome of ['admin', 'vigia']) {
+    if (nome === 'vigia' && pausado) continue;
+    const q = queda[nome];
+    if (estado[nome] === 'conectado') { if (q.avisou) avisar('✅ Vigia: o numero ' + nome.toUpperCase() + ' voltou.'); q.avisou = false; q.desde = Date.now(); continue; }
+    // travou sem avisar que caiu: derruba e liga de novo
+    if (!agendado[nome] && !tentando[nome] && !/^(aguardando|esperando)/.test(estado[nome]) && Date.now() - (nascimento[nome] || 0) > 300000) {
+      nascimento[nome] = Date.now(); const velho = S[nome]; S[nome] = null; try { velho && velho.end(new Error('travado')); } catch (e) {}
+      log.warn(nome + ' travado: ligando de novo'); reconectar(nome, CFG[nome]);
+    }
+    if (!q.avisou && Date.now() - q.desde > 180000) { q.avisou = true; avisar('⚠️ Vigia: o numero ' + nome.toUpperCase() + ' esta sem conexao ha 3 min (' + estado[nome] + '). ' + (nome === 'vigia' ? 'Golpe NAO esta sendo visto.' : 'Golpe NAO sera apagado.')); }
+  }
+}, 30000);
+setInterval(rebaixarPendentes, 60000);
 
 // ---------- painel simples (Railway usa para saber se esta vivo) ----------
 http.createServer((req, res) => {
@@ -371,15 +561,14 @@ http.createServer((req, res) => {
 (async () => {
   if (!CFG.vigia || !CFG.admin) log.warn('Faltam VIGIA_NUMERO e/ou ADMIN_NUMERO');
   log.info('Vigia ligado (modo ' + CFG.modo + ')'); // 29/12: sem aviso no Telegram a cada reinicio
-  await conectar('admin', CFG.admin);
+  await ligar('admin', CFG.admin);
   // 29/12: VIGIA_PAUSADO=1 deixa o chip vigia desligado (sem pedir codigo) ate o dono pedir
-  if (String(process.env.VIGIA_PAUSADO || '0') === '1') log.info('chip vigia pausado (VIGIA_PAUSADO=1)');
-  else await conectar('vigia', CFG.vigia);
+  if (pausado) log.info('chip vigia pausado (VIGIA_PAUSADO=1)');
+  else await ligar('vigia', CFG.vigia);
 })();
 process.on('unhandledRejection', e => log.error({ err: String(e) }, 'erro'));
 process.on('uncaughtException', e => log.error({ err: String(e && e.stack || e) }, 'erro nao tratado'));
 // 29/12: quando o Railway troca de versao ele manda SIGTERM. Sai limpo (codigo 0) para nao contar como "crash".
-let saindo = false;
 for (const sinal of ['SIGTERM', 'SIGINT']) process.on(sinal, () => {
   if (saindo) return; saindo = true;
   log.info('encerrando (' + sinal + ')');
