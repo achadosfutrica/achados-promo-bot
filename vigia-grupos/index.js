@@ -69,6 +69,7 @@ async function avisarFoto(buf, legenda) {
 const S = { vigia: null, admin: null };
 const estado = { vigia: 'iniciando', admin: 'iniciando', golpes: 0, inicio: new Date().toISOString(), ultimo: null };
 
+const ultimoCodigo = {};
 async function conectar(nome, numero) {
   const pasta = path.join(DATA, 'sessao_' + nome + (nome === 'vigia' ? (numero === '551731550051' ? '_v2' : '_' + numero) : ''));  // 29/12: cada chip vigia tem a sua sessao
   const { state, saveCreds } = await useMultiFileAuthState(pasta);
@@ -98,6 +99,10 @@ async function conectar(nome, numero) {
     if (!numero) { await avisar('⚠️ Vigia: falta o numero de ' + nome.toUpperCase() + ' nas variaveis.'); return; }
     setTimeout(async () => {
       try {
+        // 29/12: no maximo 1 codigo a cada 3 min (antes, cada queda gerava um codigo novo e invalidava o anterior)
+        if (Date.now() - (ultimoCodigo[nome] || 0) < 180000) { log.info('codigo recente ainda valido, nao peco outro'); return; }
+        if (S[nome] !== sock) return;
+        ultimoCodigo[nome] = Date.now();
         const cod = await sock.requestPairingCode(numero);
         estado[nome] = 'aguardando codigo ' + cod;
         await avisar('🔗 Vigia — conectar o numero ' + nome.toUpperCase() + ' (+' + numero + '):\n\n' +
@@ -134,7 +139,7 @@ async function conectar(nome, numero) {
       if (S[nome] !== sock) return; // conexao antiga, ja substituida
       if (!state.creds.registered) {
         // ainda nao conectado: reconecta com a mesma chave e pede um codigo novo (sem apagar nada)
-        setTimeout(() => conectar(nome, numero).catch(e => log.error(e)), 5000);
+        setTimeout(() => conectar(nome, numero).catch(e => log.error(e)), 15000);
         return;
       }
       if (cod === DisconnectReason.loggedOut) {
