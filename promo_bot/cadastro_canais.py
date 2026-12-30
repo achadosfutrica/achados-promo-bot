@@ -33,6 +33,49 @@ def verificar(texto, canal, log=print):
         return []
 
 
+def _pedido(a, nivel=2):
+    """30/12 (pedido do Oscar): o que a pessoa PEDIU no cadastro (produto, marca, modelo, tamanho, cor, voltagem,
+    valor maximo e observacao), para ele comparar com a oferta. nivel 2 = tudo; 1 = sem observacao; 0 = so o produto."""
+    def v(k, n):
+        t = " ".join(str(a.get(k) or "").split())
+        return _esc(t if len(t) <= n else t[:n - 1] + "…")
+    L = ["👤 <b>%s</b> (%s)" % (v("nome", 60) or "?", v("whatsapp", 20) or "sem whatsapp"),
+         "🔎 Quer: <b>%s</b>" % (v("produto", 120) or "não informado")]
+    if nivel >= 1:
+        falta = []
+        for k, rotulo in (("marca", "🏭 Marca"), ("modelo", "🔖 Modelo"), ("tamanho", "📐 Tamanho"), ("cor", "🎨 Cor"), ("voltagem", "⚡ Voltagem")):
+            if v(k, 60):
+                L.append("%s: %s" % (rotulo, v(k, 60)))
+            elif k in a:                       # o Apps Script antigo nao manda estes campos: ai nao diz que falta
+                falta.append(rotulo.split(" ", 1)[1].lower())
+        try:
+            vm = float(a.get("valorMax") or 0)
+        except (TypeError, ValueError):
+            vm = 0
+        if vm > 0:
+            L.append("💰 Quer pagar até: R$ " + ("{:,.2f}".format(vm)).replace(",", "x").replace(".", ",").replace("x", "."))
+        if nivel >= 2 and v("detalhes", 200):
+            L.append("📝 Obs.: " + v("detalhes", 200))
+        if falta:
+            L.append("<i>Não informou: %s</i>" % ", ".join(falta))
+    return chr(10).join(L)
+
+
+def _msg_cadastro(achados, canal, resumo, link):
+    fim = (chr(10) + chr(10) + "🛒 <b>Oferta achada</b>" + chr(10) + _esc(resumo) + chr(10) + chr(10) +
+           "Canal: " + _esc(canal) + ((chr(10) + link) if link else ""))
+    for nivel in (2, 1, 0):                    # muitos clientes no mesmo aviso: encurta para caber no Telegram
+        msg = ("\U0001F514 <b>Cadastro pode ter achado</b>" + chr(10) + chr(10) +
+               (chr(10) * 2).join(_pedido(a, nivel) for a in achados) + fim)
+        if len(msg) <= 3800:
+            return msg
+    n = 1
+    while n < len(achados) and len(chr(10).join(_pedido(a, 0) for a in achados[:n + 1]) + fim) < 3500:
+        n += 1
+    return ("\U0001F514 <b>Cadastro pode ter achado</b>" + chr(10) + chr(10) + chr(10).join(_pedido(a, 0) for a in achados[:n]) +
+            (chr(10) + "… e mais %d cliente(s)" % (len(achados) - n) if n < len(achados) else "") + fim)
+
+
 def avisar(achados, canal, texto, link, log=print):
     """Manda pro Telegram (bot do monitor de precos) UM aviso com TODOS os cadastros que bateram nesse
     post, pro Oscar criar a promocao (antes de 04/12 mandava uma mensagem separada por cadastro batido;
@@ -42,9 +85,7 @@ def avisar(achados, canal, texto, link, log=print):
     if not token or not chat or not achados:
         return
     resumo = (texto or "").strip().replace(chr(10), " ")[:200]
-    nomes = chr(10).join("• %s (%s)" % (a.get("nome") or "?", a.get("whatsapp") or "sem whatsapp") for a in achados)
-    msg = ("\U0001F514 <b>Cadastro pode ter achado</b>" + chr(10) + nomes + chr(10) + chr(10) +
-           resumo + chr(10) + chr(10) + "Canal: " + canal + ((chr(10) + link) if link else ""))
+    msg = _msg_cadastro(achados, canal, resumo, link)
     try:
         body = json.dumps({"chat_id": chat, "text": msg, "parse_mode": "HTML"}).encode()
         req = urllib.request.Request("https://api.telegram.org/bot%s/sendMessage" % token, data=body,
