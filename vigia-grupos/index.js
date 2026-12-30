@@ -342,6 +342,23 @@ function escutarBruta(nome, node) {
 const fechadasAvisadas = new Set();
 function marcar(conj, id) { conj.add(id); if (conj.size > 5000) conj.delete(conj.values().next().value); }
 
+// 29/12: lembra em disco (7 dias) as mensagens ja resolvidas: aviso tecnico que abriu, ou trancada ja tratada. O WhatsApp
+// entrega a mesma mensagem de novo quando a conexao cai; sem isto o robo repetia o aviso depois de reiniciar.
+// So vale para copia TRANCADA: se a mesma mensagem chegar aberta e for postagem, e tratada normalmente.
+const RESOLV = path.join(DATA, 'mensagens_resolvidas.json');
+const resolvidas = new Map((() => { try { return Object.entries(JSON.parse(fs.readFileSync(RESOLV, 'utf8'))); } catch (e) { return []; } })());
+let gravarResolv = null;
+function salvarResolvidas() {
+  clearTimeout(gravarResolv); gravarResolv = null;
+  try {
+    const lim = Date.now() - 7 * 86400000; resolvidas.forEach((v, k) => { if (!(v > lim)) resolvidas.delete(k); });
+    fs.writeFileSync(RESOLV + '.tmp', JSON.stringify(Object.fromEntries(resolvidas))); fs.renameSync(RESOLV + '.tmp', RESOLV);
+  } catch (e) { log.warn({ err: String(e) }, 'gravar mensagens resolvidas'); }
+}
+function resolver(id) {
+  resolvidas.set(id, Date.now()); if (resolvidas.size > 5000) resolvidas.delete(resolvidas.keys().next().value);
+  if (!gravarResolv) gravarResolv = setTimeout(salvarResolvidas, 3000);
+}
 async function tratar(msg) {
   const id = msg.key && msg.key.id;
   if (!id || vistos.has(id)) return;
@@ -350,7 +367,7 @@ async function tratar(msg) {
   // mensagem que ainda nao abriu NAO entra em 'vistos': o WhatsApp costuma mandar de novo ja aberta, e ai ela e tratada.
   if (L.fechada(msg)) {
     if (['reacao', 'voto'].includes(tiposEnvelope.get(id))) return;
-    if (cifradas.has(id) || fechadasAvisadas.has(id)) return;
+    if (cifradas.has(id) || fechadasAvisadas.has(id) || resolvidas.has(id)) return;
     cifradas.set(id, Date.now());
     // 29/12: ESPERA a copia aberta antes de julgar. Quem acabou de entrar manda avisos tecnicos que chegam trancados e
     // abrem uns 10 s depois. Se nao abrir: recem-chegado -> apaga so a mensagem, por precaucao; antigo -> so avisa.
@@ -360,11 +377,12 @@ async function tratar(msg) {
       if (vistos.has(id)) return;
       if (recente) msg._precaucao = true;
       marcar(fechadasAvisadas, id); // so evita repetir o aviso; se abrir depois, ainda e tratada
-      tratarCore(msg).catch(e => log.error({ err: String(e) }, 'tratar fechada'));
+      tratarCore(msg).then(() => resolver(id)).catch(e => log.error({ err: String(e) }, 'tratar fechada'));
     }, recente ? 30000 : 90000);
     return;
   }
   marcar(vistos, id);
+  if (msg.message && !msg.key.fromMe && L.classe(msg) === 'nada' && !L.idsDoRemetente(msg).some(i => CFG.meus.includes(i))) resolver(id);
   return tratarCore(msg);
 }
 
@@ -695,6 +713,7 @@ process.on('uncaughtException', e => log.error({ err: String(e && e.stack || e) 
 for (const sinal of ['SIGTERM', 'SIGINT']) process.on(sinal, () => {
   if (saindo) return; saindo = true;
   log.info('encerrando (' + sinal + ')');
+  if (gravarResolv) salvarResolvidas();
   try { if (S.admin) S.admin.ws && S.admin.ws.close(); } catch (e) {}
   for (const n of VIGIAS) try { if (S[n]) S[n].ws && S[n].ws.close(); } catch (e) {}
   setTimeout(() => process.exit(0), 800);
