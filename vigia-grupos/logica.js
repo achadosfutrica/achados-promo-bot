@@ -47,12 +47,27 @@ function conteudo(m) {
 }
 
 const cheio = (t, v) => v !== null && v !== undefined && !(t === 'conversation' && !String(v).trim());
-// 'postagem' | 'duvida' (tipo que nao conheco: so avisa) | 'nada' (reacao, voto, aviso tecnico, vazio)
+// Conteudos que um golpista pode usar para mostrar texto sem ser uma postagem comum. SO AVISAM, nunca removem.
+const SO_AVISA = new Set(['templateButtonReplyMessage', 'buttonsResponseMessage', 'listResponseMessage', 'interactiveResponseMessage',
+  'groupStatusMentionMessage']);
+const eEdicao = (t, v) => (t === 'protocolMessage' && !!v && !!v.editedMessage) ||
+  (t === 'secretEncryptedMessage' && !!v && (v.secretEncType === 2 || v.secretEncType === 'MESSAGE_EDIT'));
+// olha TODAS as camadas (um envelope com reacao dentro nao pode esconder um texto do lado de fora)
+function camadas(m, prof) {
+  if (!m) return [];
+  const r = [];
+  for (const t of Object.keys(m)) {
+    if (!cheio(t, m[t])) continue;
+    if (EMBRULHO.includes(t) && m[t].message && prof < 12) r.push(...camadas(m[t].message, prof + 1));
+    else r.push([t, m[t]]);
+  }
+  return r;
+}
+// 'postagem' | 'duvida' (so avisa) | 'nada' (reacao, voto, aviso tecnico, vazio)
 function classe(msg) {
-  const c = conteudo(msg && msg.message) || {};
-  const tipos = Object.keys(c).filter(t => cheio(t, c[t]) && !IGNORAR.has(t));
-  if (tipos.some(t => POSTAGEM.has(t))) return 'postagem';
-  return tipos.length ? 'duvida' : 'nada';
+  const cs = camadas(msg && msg.message, 0);
+  if (cs.some(([t]) => POSTAGEM.has(t))) return 'postagem';
+  return cs.some(([t, v]) => SO_AVISA.has(t) || eEdicao(t, v) || !IGNORAR.has(t)) ? 'duvida' : 'nada';
 }
 // "fechada" = nao abriu (CIPHERTEXT = stub 2). Inclui a que abriu so a chave do grupo e nao o texto. Nunca remove ninguem.
 function fechada(msg) { return !!msg && msg.messageStubType === 2 && classe(msg) === 'nada'; }
