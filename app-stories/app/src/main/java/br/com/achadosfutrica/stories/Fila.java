@@ -108,11 +108,11 @@ public class Fila extends Activity {
         try {
             if (lista.isEmpty() || lista.size() != marcas.size()) return "";
             android.content.SharedPreferences sp = Postador.prefs(this);
-            Set<String> ja = Postador.postados(this);
+            Set<String> ja = Postador.postados(this), lk = Postador.linksHoje(this);
             String parou = Postador.hoje().equals(sp.getString("parou_dia", "")) ? sp.getString("parou_id", "") : "";
             StringBuilder mk = new StringBuilder();
             for (CheckBox c : marcas) mk.append(c.isChecked() ? '1' : '0');
-            String chave = lista.size() + "|" + ja.size() + "|" + parou + "|" + mk;
+            String chave = lista.size() + "|" + ja.size() + "|" + lk.size() + "|" + parou + "|" + mk;
             if (chave.equals(resumoChave)) return resumoTxt;
             List<String> feitas = new ArrayList<>(), faltam = new ArrayList<>();
             String nParou = "";
@@ -123,18 +123,29 @@ public class Fila extends Activity {
                 if (ja.contains(it[0]) || "1".equals(it[5])) {
                     feitas.add(nome);
                     if (cb.isChecked()) cb.setChecked(false);   // já saiu: desmarca
-                    if (cb.getText().toString().indexOf('✅') < 0) cb.setText(cb.getText() + "\n✅ já postada (manual ou automático)");
+                    if (cb.getText().toString().indexOf('✅') < 0) { cb.setText(marcaPostada(it[0], true) + cb.getText()); cb.setTextColor(0xFFFFFFFF); }
+                } else if (lk.contains(Postador.chaveLink(it[1]))) {   // mesmo produto já saiu hoje em outra arte: o robô pula
+                    if (cb.isChecked()) cb.setChecked(false);
+                    if (cb.getText().toString().indexOf('✅') < 0) cb.setText(marcaPostada(it[0], false) + cb.getText());
                 } else {
                     if (cb.isChecked()) faltam.add(nome);
                     if (it[0].equals(parou)) nParou = nome;
                 }
             }
             resumoTxt = montarResumo(feitas, nParou, faltam);
+            contar();
             mk.setLength(0);
             for (CheckBox c : marcas) mk.append(c.isChecked() ? '1' : '0');
-            resumoChave = lista.size() + "|" + ja.size() + "|" + parou + "|" + mk;
+            resumoChave = lista.size() + "|" + ja.size() + "|" + lk.size() + "|" + parou + "|" + mk;
             return resumoTxt;
         } catch (Exception e) { return ""; }
+    }
+
+    /** "✅ POSTADA 14:52 · " na frente do Nº */
+    String marcaPostada(String id, boolean ela) {
+        if (!ela) return "✅ PRODUTO JÁ POSTADO EM OUTRA ARTE · ";
+        String h = Postador.horaPostada(this, id);
+        return "✅ POSTADA" + (h.isEmpty() ? "" : " " + h) + " · ";
     }
 
     static String montarResumo(List<String> feitas, String parou, List<String> faltam) {
@@ -231,12 +242,11 @@ public class Fila extends Activity {
         for (String[] it : l) {
             CheckBox cb = new CheckBox(this);
             boolean feito = (ja.contains(it[0]) || lk.contains(Postador.chaveLink(it[1]))) || "1".equals(it[5]);
-            String rot = (it[2].isEmpty() ? it[0] : "Nº " + it[2])
+            String rot = (feito ? marcaPostada(it[0], ja.contains(it[0]) || "1".equals(it[5])) : "") + (it[2].isEmpty() ? it[0] : "Nº " + it[2])
                     + (it[4].isEmpty() ? "" : " · " + it[4])
-                    + (it[3].isEmpty() ? "" : "\n" + it[3])
-                    + (feito ? "\n✅ já postada (manual ou automático)" : "");
+                    + (it[3].isEmpty() ? "" : "\n" + it[3]);
             cb.setText(rot);
-            cb.setTextColor(0xFF9A9AB0);
+            cb.setTextColor(feito ? 0xFFFFFFFF : 0xFF9A9AB0);
             cb.setChecked(false);   // 1.28: começa tudo DESMARCADO — só posta o que você marcar
             try { cb.setButtonTintList(android.content.res.ColorStateList.valueOf(0xFF39D98A)); } catch (Exception ignored) { }
             cb.setPadding(0, dp(6), 0, dp(6));
@@ -266,7 +276,7 @@ public class Fila extends Activity {
     void pintar(android.widget.CompoundButton b, boolean on) {
         String t = b.getText().toString().replace("▶ VAI POSTAR · ", "");
         b.setText(on ? "▶ VAI POSTAR · " + t : t);
-        b.setTextColor(on ? 0xFF39D98A : 0xFF9A9AB0);
+        b.setTextColor(on ? 0xFF39D98A : t.startsWith("✅ POSTADA") ? 0xFFFFFFFF : 0xFF9A9AB0);
     }
 
     /** 1.29: só ESCONDE os anteriores ao Nº; não marca nada (você marca o que quiser) */
@@ -283,7 +293,9 @@ public class Fila extends Activity {
     void contar() {
         int m = 0;
         for (CheckBox c : marcas) if (c.isChecked()) m++;
-        tvLista.setText(lista.size() + " templates hoje · " + m + " marcados para postar.");
+        int ps = 0;
+        for (CheckBox c : marcas) if (c.getText().toString().startsWith("✅ POSTADA")) ps++;
+        tvLista.setText(lista.size() + " templates hoje · ✅ " + ps + " já postados · " + m + " marcados para postar.");
     }
 
     void iniciar() {

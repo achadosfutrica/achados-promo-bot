@@ -693,7 +693,23 @@ public class Postador extends AccessibilityService {
         if (s.size() > 3000) s.clear();
         String d = hoje();
         int n = d.equals(p.getString("dia", "")) ? p.getInt("feitos", 0) : 0;
-        p.edit().putStringSet("postados", s).putString("dia", d).putInt("feitos", n + 1).putString("ultimo", id).apply();
+        p.edit().putStringSet("postados", s).putString("dia", d).putInt("feitos", n + 1).putString("ultimo", id)
+                .putString("horas", (d.equals(p.getString("horas_dia", "")) ? p.getString("horas", "") : "")
+                        + id + "=" + new SimpleDateFormat("HH:mm", Locale.US).format(new Date()) + ",").putString("horas_dia", d).apply();
+    }
+
+    /** 1.43: hora em que o automático postou a arte hoje ("" se não souber) */
+    static String horaPostada(Context c, String id) {
+        SharedPreferences p = prefs(c);
+        return hoje().equals(p.getString("horas_dia", "")) ? horaDe(p.getString("horas", ""), id) : "";
+    }
+    static String horaDe(String horas, String id) {
+        String t = "," + horas;
+        int i = t.lastIndexOf("," + id + "=");
+        if (i < 0) return "";
+        i += id.length() + 2;
+        int f = t.indexOf(',', i);
+        return f < 0 ? t.substring(i) : t.substring(i, f);
     }
 
     // ---------- 1.42: arte nova pelo botão enquanto o story anterior ainda está enviando ----------
