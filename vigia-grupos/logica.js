@@ -17,33 +17,50 @@ function idsDoRemetente(msg) {
   return [k.participant, k.participantPn, k.participantAlt, k.participantLid, msg.participant].filter(Boolean).map(base);
 }
 
-// tipos que nao sao postagem (sistema, reacao, enquete, etc.)
+// 29/12 (pedido do dono): membro SO pode ser removido por POSTAGEM de verdade, das que aparecem no grupo.
+// Lista fechada: o que nao esta aqui nunca remove ninguem.
+const POSTAGEM = new Set(['conversation', 'extendedTextMessage', 'imageMessage', 'videoMessage', 'ptvMessage', 'audioMessage',
+  'documentMessage', 'stickerMessage', 'stickerPackMessage', 'contactMessage', 'contactsArrayMessage', 'locationMessage',
+  'liveLocationMessage', 'groupInviteMessage', 'newsletterAdminInviteMessage', 'productMessage', 'orderMessage', 'invoiceMessage',
+  'templateMessage', 'highlyStructuredMessage', 'buttonsMessage', 'listMessage', 'interactiveMessage', 'richResponseMessage',
+  'pollCreationMessage', 'pollCreationMessageV2', 'pollCreationMessageV3', 'eventMessage', 'albumMessage',
+  'sendPaymentMessage', 'requestPaymentMessage', 'paymentInviteMessage', 'scheduledCallCreationMessage']);
+// Atitudes comuns de membro e avisos tecnicos do WhatsApp: ignora em silencio.
 const IGNORAR = new Set(['protocolMessage', 'senderKeyDistributionMessage', 'reactionMessage', 'pollUpdateMessage',
   'messageContextInfo', 'keepInChatMessage', 'pinInChatMessage', 'encReactionMessage', 'encEventResponseMessage',
-  // 29/12: avisos tecnicos do proprio WhatsApp (nunca sao postagem de alguem)
-  'fastRatchetKeySenderKeyDistributionMessage', 'stickerSyncRmrMessage', 'placeholderMessage', 'messageHistoryBundle', 'messageHistoryNotice', 'callLogMesssage']);
+  'fastRatchetKeySenderKeyDistributionMessage', 'stickerSyncRmrMessage', 'placeholderMessage', 'messageHistoryBundle', 'messageHistoryNotice', 'callLogMesssage',
+  'call', 'bcallMessage', 'chat', 'scheduledCallEditMessage', 'requestPhoneNumberMessage', 'limitSharingMessage',
+  'templateButtonReplyMessage', 'buttonsResponseMessage', 'listResponseMessage', 'interactiveResponseMessage',
+  'declinePaymentRequestMessage', 'cancelPaymentRequestMessage', 'pollResultSnapshotMessage', 'secretEncryptedMessage',
+  'statusMentionMessage', 'groupStatusMentionMessage', 'statusNotificationMessage', 'statusAddYours', 'botTaskMessage']);
+// "envelopes": o que vale e a mensagem de dentro
+const EMBRULHO = ['ephemeralMessage', 'viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV2Extension', 'documentWithCaptionMessage',
+  'editedMessage', 'deviceSentMessage', 'groupMentionedMessage', 'associatedChildMessage', 'lottieStickerMessage', 'botInvokeMessage',
+  'pollCreationMessageV4', 'pollCreationMessageV5', 'pollCreationOptionImageMessage', 'eventCoverImage'];
 
 function conteudo(m) {
   if (!m) return null;
-  for (const w of ['ephemeralMessage', 'viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV2Extension', 'documentWithCaptionMessage', 'editedMessage']) {
+  for (const w of EMBRULHO) {
     if (m[w] && m[w].message) return conteudo(m[w].message);
   }
   return m;
 }
 
-// 29/12: mensagem que o vigia nao conseguiu abrir (CIPHERTEXT = stub 2) tambem conta: num grupo so de admins,
-// qualquer coisa enviada por quem nao e admin ja e o golpe, mesmo sem dar para ler o conteudo.
-function temConteudo(msg) {
-  const c = conteudo(msg && msg.message);
-  return Object.keys(c || {}).some(t => !IGNORAR.has(t) && c[t] !== null && c[t] !== undefined);
+const cheio = (t, v) => v !== null && v !== undefined && !(t === 'conversation' && !String(v).trim());
+// 'postagem' | 'duvida' (tipo que nao conheco: so avisa) | 'nada' (reacao, voto, aviso tecnico, vazio)
+function classe(msg) {
+  const c = conteudo(msg && msg.message) || {};
+  const tipos = Object.keys(c).filter(t => cheio(t, c[t]) && !IGNORAR.has(t));
+  if (tipos.some(t => POSTAGEM.has(t))) return 'postagem';
+  return tipos.length ? 'duvida' : 'nada';
 }
-// 29/12: "fechada" = nao abriu. Inclui a que abriu so a chave do grupo e nao o texto (1a mensagem de quem acabou de entrar).
-function fechada(msg) { return !!msg && msg.messageStubType === 2 && !temConteudo(msg); }
+// "fechada" = nao abriu (CIPHERTEXT = stub 2). Inclui a que abriu so a chave do grupo e nao o texto. Nunca remove ninguem.
+function fechada(msg) { return !!msg && msg.messageStubType === 2 && classe(msg) === 'nada'; }
 function ePostagem(msg) {
   if (!msg) return false;
   if (fechada(msg)) return true;
-  if (msg.messageStubType && msg.messageStubType !== 2) return false;
-  return temConteudo(msg);
+  if (msg.messageStubType && msg.messageStubType !== 2) return false; // entrou, saiu, trocou de numero etc.
+  return classe(msg) !== 'nada';
 }
 
 function texto(msg) {
@@ -70,10 +87,11 @@ function decidir(msg, meta, meus) {
   const admins = new Set();
   (meta.participants || []).forEach(p => { if (p.admin) idsDoParticipante(p).forEach(i => admins.add(i)); });
   if (rem.some(r => admins.has(r))) return { agir: false, motivo: 'admin do grupo' };
+  if (!fechada(msg) && classe(msg) === 'duvida') return { agir: false, duvida: true, remetente: rem, motivo: 'tipo desconhecido' };
   return { agir: true, remetente: rem, motivo: 'nao admin postou em grupo so de admins' };
 }
 
 // lista negra: array de ids (so digitos/base)
 function naLista(lista, ids) { const s = new Set(lista); return ids.map(base).some(i => s.has(i)); }
 
-module.exports = { num, base, idsDoParticipante, idsDoRemetente, ePostagem, temConteudo, fechada, texto, decidir, naLista };
+module.exports = { num, base, idsDoParticipante, idsDoRemetente, ePostagem, classe, fechada, POSTAGEM, IGNORAR, EMBRULHO, texto, decidir, naLista };

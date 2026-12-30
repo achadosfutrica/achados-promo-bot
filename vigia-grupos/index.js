@@ -243,10 +243,10 @@ async function conectar(nome, numero) {
   sock.ev.on('group-participants.update', ev => metaCache.delete(ev.id));
   sock.ws.on('CB:message', node => { try { anotarTipo(node); escutarBruta(nome, node); } catch (e) { log.warn({ err: String(e) }, 'envelope'); } });
   if (ehVigia(nome)) sock.ev.on('messages.upsert', ({ messages, type }) => messages.forEach(m => {
-    m._por = nome;
+    m._por = nome; notarMudanca(m);
     // 29/12: registra no log TODA mensagem de grupo que o vigia recebe (para saber se o golpe chega ate ele)
     if (m.key && m.key.id) marcar(chegou, m.key.id);
-    try { const k = m.key || {}; if ((k.remoteJid || '').endsWith('@g.us')) log.info({ rec: 1, por: nome, g: k.remoteJid, de: k.participant, alt: k.participantAlt || k.participantPn, tipo: m.message ? Object.keys(m.message).join(',') : ('stub' + m.messageStubType), up: type }, 'msg grupo'); } catch (e) {}
+    try { const k = m.key || {}; if ((k.remoteJid || '').endsWith('@g.us')) log.info({ rec: 1, por: nome, g: k.remoteJid, de: k.participant, alt: k.participantAlt || k.participantPn, tipo: m.message ? Object.keys(m.message).join(',') : ('stub' + m.messageStubType), up: type, proto: m.message && m.message.protocolMessage ? m.message.protocolMessage.type : undefined }, 'msg grupo'); } catch (e) {}
     tratar(m).catch(e => log.error(e));
   }));
   if (nome === 'admin') sock.ev.on('messages.upsert', ({ messages }) => messages.forEach(m => { try { olharPeloAdmin(m); } catch (e) {} }));
@@ -329,7 +329,7 @@ function escutarBruta(nome, node) {
   if (quem.map(L.base).some(i => CFG.meus.includes(i))) return;
   const filhos = Array.isArray(node.content) ? node.content : [];
   const encs = filhos.filter(c => c && (c.tag === 'enc' || c.tag === 'unavailable')).map(c => (c.tag === 'enc' ? (c.attrs || {}).type : 'indisponivel')).join('+');
-  log.info({ bruta: 1, por: nome, id: a.id, g: a.from, de: a.participant, alt: a.participant_pn, tipo: a.type, enc: encs, edit: a.edit }, 'envelope de membro');
+  log.info({ bruta: 1, por: nome, id: a.id, g: a.from, de: a.participant, alt: a.participant_pn, tipo: a.type, enc: encs, edit: a.edit, falha: filhos.filter(c => c && c.tag === 'enc').map(c => (c.attrs || {})['decrypt-fail']).filter(Boolean).join('+') || undefined }, 'envelope de membro');
   if (a.edit || ['reacao', 'voto'].includes(tiposEnvelope.get(a.id))) return; // edicao/apagar da propria pessoa, reacao e voto
   setTimeout(() => {
     if (vistos.has(a.id) || chegou.has(a.id)) return; // apareceu pelo caminho normal
@@ -396,13 +396,38 @@ async function rebaixarPendentes() {
 const punidos = new Map(); // jid|id -> hora (as outras mensagens do mesmo golpista ainda precisam ser apagadas)
 function punidoHaPouco(jid, ids) { return ids.some(i => Date.now() - (punidos.get(jid + '|' + i) || 0) < 15 * 60000); }
 
+// quem postou com o grupo aberto, ou quando ainda era admin, nao fez nada errado (a mensagem pode chegar atrasada ao robo)
+const restritoDesde = new Map(); // grupo -> hora em que fechou; grupo|pessoa -> hora em que deixou de ser admin
+const seg = t => Number(t && t.toNumber ? t.toNumber() : t) || 0;
+function notarMudanca(m) {
+  const j = m && m.key && m.key.remoteJid, q = (m && m.messageStubParameters) || [];
+  if (m && m.messageStubType === 26 && q[0] === 'on') restritoDesde.set(j, seg(m.messageTimestamp));
+  if (m && m.messageStubType === 30) q.forEach(x => restritoDesde.set(j + '|' + L.base(x), seg(m.messageTimestamp)));
+}
+function antesDaRestricao(msg, ids) {
+  const t = seg(msg.messageTimestamp), j = msg.key.remoteJid;
+  return t > 0 && [j, ...ids.map(i => j + '|' + i)].some(k => restritoDesde.has(k) && t <= restritoDesde.get(k));
+}
 async function tratarCore(msg) {
+  // mensagem atrasada: espera chegar tambem o aviso de "grupo fechou" / "deixou de ser admin", se houver
+  const atraso = Date.now() / 1000 - seg(msg.messageTimestamp);
+  if (seg(msg.messageTimestamp) && atraso > 60 && !L.fechada(msg) && L.classe(msg) !== 'nada') await dormir(8000);
   const id = msg.key.id, jid = msg.key.remoteJid;
   let m = await meta(jid);
   for (const n of VIGIAS) if (!m && S[n]) { try { m = aprenderDoGrupo(await S[n].groupMetadata(jid)); } catch (e) {} } // admin fora do grupo: usa a visao do vigia
   let d = L.decidir(msg, m, CFG.meus);
   if (d.agir) { const f = await meta(jid, true); if (f) m = f; d = L.decidir(msg, m, CFG.meus); } // confirma com dados frescos
   const nomeG = (m && m.subject) || jid;
+  if (d.agir && !L.fechada(msg) && antesDaRestricao(msg, d.remetente)) {
+    log.info({ id, g: jid }, 'postada quando ainda podia (grupo aberto ou autor era admin): ignorada');
+    return;
+  }
+  if (d.duvida) { // tipo de mensagem que nao conheco: nunca apaga nem remove, so avisa
+    const k = 'cifra' + d.remetente[0], p0 = m && participanteNoGrupo(m, d.remetente);
+    if (Date.now() - (diag.get(k) || 0) > 24 * 3600000) { diag.set(k, Date.now()); salvarDiag();
+      await avisar('🔎 Vigia: algo diferente em ' + nomeG + ' de +' + (p0 ? mostrar(p0) : d.remetente[0]) + ' (tipo: ' + Object.keys(msg.message || {}).join(', ').slice(0, 150) + '). NAO apaguei nem removi: confira no grupo.'); }
+    return;
+  }
   if (!d.agir) {
     // diagnostico: avisa (no maximo 1x a cada 15 min por motivo) quando ignora algo suspeito
     const rem = L.idsDoRemetente(msg);
@@ -656,6 +681,7 @@ http.createServer((req, res) => {
 
 (async () => {
   if (!CFG.vigia || !CFG.admin) log.warn('Faltam VIGIA_NUMERO e/ou ADMIN_NUMERO');
+  log.info({ lista: lista.join(' ') }, 'lista negra atual'); // para conferir se ha inocente nela
   log.info('Vigia ligado (modo ' + CFG.modo + ')'); // 29/12: sem aviso no Telegram a cada reinicio
   await ligar('admin', CFG.admin);
   // 29/12: VIGIA_PAUSADO=1 deixa o chip vigia desligado (sem pedir codigo) ate o dono pedir
