@@ -45,6 +45,12 @@ let lista = [];
 try { lista = JSON.parse(fs.readFileSync(LISTA, 'utf8')); } catch (e) { lista = []; }
 // 29/12: golpistas do PlayStation (Eletro 28/12 e G 29/12)
 ['5516982147552', '5512981623289', '573011373892', '558399134183'].forEach(i => { if (!lista.includes(i)) lista.push(i); });
+// 29/12: removidos por engano (era aviso tecnico do WhatsApp, nao postagem). Sai da lista uma vez so.
+const PERDAO = path.join(DATA, 'lista_corrigida_2912');
+if (!fs.existsSync(PERDAO)) try {
+  lista = lista.filter(i => !['559293416491', '239405939822699', '556181363930', '109324114358523'].includes(i));
+  fs.writeFileSync(LISTA, JSON.stringify(lista, null, 1)); fs.writeFileSync(PERDAO, new Date().toISOString());
+} catch (e) { console.error('corrigir lista: ' + e); }
 function addLista(ids) {
   let mudou = false;
   ids.map(L.base).filter(i => i && !CFG.meus.includes(i)).forEach(i => { if (!lista.includes(i)) { lista.push(i); mudou = true; } });
@@ -344,15 +350,18 @@ async function tratar(msg) {
   // mensagem que ainda nao abriu NAO entra em 'vistos': o WhatsApp costuma mandar de novo ja aberta, e ai ela e tratada.
   if (L.fechada(msg)) {
     if (['reacao', 'voto'].includes(tiposEnvelope.get(id))) return;
-    if (entrouHaPouco(L.idsDoRemetente(msg))) { marcar(vistos, id); msg._recente = true; return tratarCore(msg); }
     if (cifradas.has(id) || fechadasAvisadas.has(id)) return;
     cifradas.set(id, Date.now());
+    // 29/12: ESPERA a copia aberta antes de julgar. Quem acabou de entrar manda avisos tecnicos que chegam trancados e
+    // abrem uns 10 s depois. Se nao abrir: recem-chegado -> apaga so a mensagem, por precaucao; antigo -> so avisa.
+    const recente = entrouHaPouco(L.idsDoRemetente(msg));
     setTimeout(() => {
       cifradas.delete(id);
       if (vistos.has(id)) return;
+      if (recente) msg._precaucao = true;
       marcar(fechadasAvisadas, id); // so evita repetir o aviso; se abrir depois, ainda e tratada
       tratarCore(msg).catch(e => log.error({ err: String(e) }, 'tratar fechada'));
-    }, 90000);
+    }, recente ? 30000 : 90000);
     return;
   }
   marcar(vistos, id);
@@ -411,7 +420,13 @@ async function tratarCore(msg) {
   if (p && p.admin) return; // seguranca: nunca age contra um admin
   if (ids.some(i => CFG.meus.includes(i))) return; // nunca contra os meus
   const quem = p ? mostrar(p) : d.remetente[0];
-  if (L.fechada(msg) && !msg._recente) {
+  if (L.fechada(msg) && msg._precaucao && p) {
+    if (!filas.has(jid)) filas.set(jid, []);
+    filas.get(jid).push({ msg, m, p, ids, quem, so: true });
+    if (!ocupado.has(jid)) { ocupado.add(jid); rodarFila(jid); }
+    return;
+  }
+  if (L.fechada(msg)) {
     // mensagem que nao abre -> SO avisa
     const k = 'cifra' + quem;   // no maximo 1 aviso por numero a cada 24 h
     if (Date.now() - (diag.get(k) || 0) > 24 * 3600000) { diag.set(k, Date.now()); salvarDiag();
@@ -445,8 +460,7 @@ function escolherVigia(m, por) {
 }
 async function agir(jid, lote, fila) {
   const res = [], m = lote[0].m, nomeG = (m && m.subject) || jid;
-  estado.golpes++; estado.ultimo = new Date().toISOString();
-  const marcarPunidos = l => l.forEach(x => x.ids.forEach(i => punidos.set(jid + '|' + i, Date.now())));
+  const marcarPunidos = l => l.forEach(x => !x.so && x.ids.forEach(i => punidos.set(jid + '|' + i, Date.now())));
   marcarPunidos(lote);
   const ativo = CFG.modo === 'ativo', podeAgir = ativo && souAdmin(m);
   if (podeAgir) {
@@ -481,8 +495,16 @@ async function agir(jid, lote, fila) {
   } else if (!ativo) res.push('🧪 MODO TESTE: so avisei, nao apaguei nem removi');
   else res.push('⚠️ o numero admin nao e admin desse grupo: nao consegui agir');
 
+  if (lote.every(x => x.so)) { // so precaucao: a pessoa fica no grupo, sem lista negra e sem alerta
+    const k = 'cifra' + lote[0].quem;
+    if (Date.now() - (diag.get(k) || 0) > 24 * 3600000) { diag.set(k, Date.now()); salvarDiag();
+      await avisar('🔎 Possivel golpe em ' + nomeG + ' de +' + [...new Set(lote.map(x => x.quem))].join(', +') + ' (acabou de entrar; mensagem que o WhatsApp nao deixou abrir).\n\n' + res.join('\n') +
+        '\n\nFoi por precaucao: NAO removi a pessoa. Pode ser so um aviso tecnico do WhatsApp.'); }
+    return;
+  }
+  estado.golpes++; estado.ultimo = new Date().toISOString();
   // cada golpista uma vez
-  const pessoas = new Map(); lote.forEach(x => { if (x.p && !pessoas.has(x.p.id)) pessoas.set(x.p.id, x); });
+  const pessoas = new Map(); lote.forEach(x => { if (!x.so && x.p && !pessoas.has(x.p.id)) pessoas.set(x.p.id, x); });
   for (const x of pessoas.values()) {
     if (podeAgir) {
       let saiu = false;
@@ -505,8 +527,9 @@ async function agir(jid, lote, fila) {
   }
   if (ativo) for (const x of pessoas.values()) removerDosOutros(x.ids, jid).catch(e => log.warn({ err: String(e) }, 'remover dos outros'));
 
-  await avisar('🚨 GOLPE DETECTADO\n\nGrupo: ' + nomeG + '\nNumero: +' + [...new Set(lote.map(x => x.quem))].join(', +') +
-    '\nMensagem: ' + L.texto(lote[0].msg) + '\n\n' + res.join('\n') +
+  const reais = lote.filter(x => !x.so);
+  await avisar('🚨 GOLPE DETECTADO\n\nGrupo: ' + nomeG + '\nNumero: +' + [...new Set(reais.map(x => x.quem))].join(', +') +
+    '\nMensagem: ' + L.texto(reais[0].msg) + '\n\n' + res.join('\n') +
     '\n\n👉 Denuncie o numero no WhatsApp (o robo nao consegue denunciar sozinho).');
 }
 
