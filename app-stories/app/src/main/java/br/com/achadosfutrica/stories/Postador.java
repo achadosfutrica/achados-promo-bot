@@ -426,12 +426,60 @@ public class Postador extends AccessibilityService {
             if (t != null && semEsquema(t.toString()).equals(semEsquema(atualLink))) { linkOk = true; break; }
         }
         if (!linkOk) { parar("Passo 6 (" + atualId + "): o link no campo não confere com o do produto. Fila parada."); return; }
-        AccessibilityNodeInfo ok = achar(raiz(), new String[]{"Concluído", "Concluir", "Confirmar", "Salvar", "Done"}, true);
-        if (ok != null) clicar(ok);
-        else tocarPct(0.93f, 0.17f);
-        esperarSumir(new String[]{"Adicionar link", "Add link"}, 6000,
+        tocarCheck(0);
+    }
+
+    /** 1.43 (30/12): o Instagram passou a chamar o botão ✓ de "@2131966478" (nome quebrado) e o toque reserva por % caía no
+     *  campo da URL em tela dividida. Agora acha o ✓ pela linha do título "Adicionar link" e tenta até 3 vezes. */
+    void tocarCheck(int tent) {
+        AccessibilityNodeInfo r = raiz();
+        AccessibilityNodeInfo ok = achar(r, new String[]{"Concluído", "Concluir", "Confirmar", "Salvar", "Done"}, true);
+        if (ok == null) ok = botaoCheck(r);
+        if (ok != null) { if (tent == 1) tocarCentro(ok); else clicar(ok); }   // 2ª tentativa: toque de verdade no centro
+        else {
+            AccessibilityNodeInfo tt = achar(r, new String[]{"Adicionar link", "Add link"}, true);
+            Rect ja = areaIG();
+            if (tt != null) {   // mesma altura do título, canto direito
+                Rect b = new Rect();
+                tt.getBoundsInScreen(b);
+                tocar(ja.right - ja.width() * 0.072f, b.exactCenterY());
+            } else tocarPct(0.93f, 0.17f);
+        }
+        esperarSumir(new String[]{"Adicionar link", "Add link"}, tent < 2 ? 3500 : 6000,
                 () -> depois(faixa(500, 800), this::passoArrastar),
-                () -> parar("Passo 6 (" + atualId + "): o Instagram não aceitou o link (\"Não foi possível concluir\"?). Fila parada."));
+                () -> {
+                    if (tent < 2) { status(atualId + " · passo 6: confirmando de novo (" + (tent + 2) + "/3)"); tocarCheck(tent + 1); }
+                    else parar("Passo 6 (" + atualId + "): o Instagram não aceitou o link (\"Não foi possível concluir\"?). Fila parada.");
+                });
+    }
+
+    /** o botão clicável à DIREITA do título "Adicionar link", na mesma linha (nunca um campo de texto) */
+    AccessibilityNodeInfo botaoCheck(AccessibilityNodeInfo r) {
+        AccessibilityNodeInfo tt = achar(r, new String[]{"Adicionar link", "Add link"}, true);
+        if (tt == null) return null;
+        Rect t = new Rect(), b = new Rect();
+        tt.getBoundsInScreen(t);
+        AccessibilityNodeInfo melhor = null;
+        int dir = -1, k = 0;
+        java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>();
+        q.add(r);
+        while (!q.isEmpty() && k++ < 3000) {
+            AccessibilityNodeInfo n = q.poll();
+            if (n == null) continue;
+            try {
+                if (n.isClickable() && n.isVisibleToUser() && !n.isEditable()) {
+                    n.getBoundsInScreen(b);
+                    if (naLinhaDoTitulo(t.left, t.top, t.right, t.bottom, b.left, b.top, b.right, b.bottom) && b.centerX() > dir) { melhor = n; dir = b.centerX(); }
+                }
+                for (int i = 0; i < n.getChildCount(); i++) q.add(n.getChild(i));
+            } catch (Exception ignored) { }
+        }
+        return melhor;
+    }
+
+    static boolean naLinhaDoTitulo(int tl, int tt, int tr, int tb, int l, int t, int r, int b) {
+        int ht = tb - tt, cy = (t + b) / 2, ct = (tt + tb) / 2;
+        return ht > 0 && r > l && b > t && l >= tr && Math.abs(cy - ct) <= ht / 2 && (b - t) <= ht * 4;
     }
 
     // 1.25 (medido no diagnóstico real do seu celular): depois do ✓ a figurinha aparece no MEIO da tela (~45%)
@@ -446,6 +494,7 @@ public class Postador extends AccessibilityService {
         AccessibilityNodeInfo r = raiz();
         if (r == null) return null;
         Rect ja = areaIG();
+        AccessibilityNodeInfo quebrada = null;
         java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>();
         q.add(r);
         int k = 0;
@@ -460,10 +509,22 @@ public class Postador extends AccessibilityService {
                     n.getBoundsInScreen(b);
                     if (b.width() > 0 && b.height() > 0 && b.height() < ja.height() / 4) return n;
                 }
+                // 1.43: nome quebrado ("@2131..."): aceita só se for uma faixa larga e baixa no meio da arte (formato da figurinha)
+                if (quebrada == null && d.matches("@\\d{6,}") && n.isVisibleToUser() && !n.isEditable()) {
+                    Rect b = new Rect();
+                    n.getBoundsInScreen(b);
+                    if (formatoFigurinha(b.left - ja.left, b.top - ja.top, b.right - ja.left, b.bottom - ja.top, ja.width(), ja.height())) quebrada = n;
+                }
                 for (int i = 0; i < n.getChildCount(); i++) q.add(n.getChild(i));
             } catch (Exception ignored) { }
         }
-        return null;
+        return quebrada;
+    }
+
+    static boolean formatoFigurinha(int l, int t, int r, int b, int w, int h) {
+        int lg = r - l, al = b - t, cx = (l + r) / 2, cy = (t + b) / 2;
+        return lg > w * 0.35f && lg < w * 0.98f && al > h * 0.015f && al < h * 0.13f && lg > al * 3
+                && Math.abs(cx - w / 2) < w * 0.12f && cy > h * 0.25f && cy < h * 0.85f;
     }
 
     /** área da arte no editor (para posicionar igual em qualquer tela) */
