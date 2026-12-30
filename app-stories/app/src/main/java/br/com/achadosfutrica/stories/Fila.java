@@ -97,8 +97,50 @@ public class Fila extends Activity {
         boolean on = Postador.eu != null;
         tvServico.setText(on ? "✅ Postagem automática ATIVADA na acessibilidade." : "❌ Acessibilidade ainda desligada (passo 1b).");
         tvServico.setTextColor(on ? 0xFF7CFC9A : 0xFFFF8A8A);
-        tvStatus.setText(Postador.status + "\nHoje: " + Postador.feitosHoje(this) + " postados pelo automático.");
+        tvStatus.setText(Postador.status + "\nHoje: " + Postador.feitosHoje(this) + " postados pelo automático." + resumo());
         ui.postDelayed(this::atualizar, 1000);
+    }
+
+    // ---------- 1.43: quais foram postadas, onde parou e quais faltam ----------
+    String resumoTxt = "", resumoChave = "";
+
+    String resumo() {
+        try {
+            if (lista.isEmpty() || lista.size() != marcas.size()) return "";
+            android.content.SharedPreferences sp = Postador.prefs(this);
+            Set<String> ja = Postador.postados(this);
+            String parou = Postador.hoje().equals(sp.getString("parou_dia", "")) ? sp.getString("parou_id", "") : "";
+            StringBuilder mk = new StringBuilder();
+            for (CheckBox c : marcas) mk.append(c.isChecked() ? '1' : '0');
+            String chave = lista.size() + "|" + ja.size() + "|" + parou + "|" + mk;
+            if (chave.equals(resumoChave)) return resumoTxt;
+            List<String> feitas = new ArrayList<>(), faltam = new ArrayList<>();
+            String nParou = "";
+            for (int i = 0; i < lista.size(); i++) {
+                String[] it = lista.get(i);
+                CheckBox cb = marcas.get(i);
+                String nome = it[2].isEmpty() ? it[0] : it[2];
+                if (ja.contains(it[0]) || "1".equals(it[5])) {
+                    feitas.add(nome);
+                    if (cb.isChecked()) cb.setChecked(false);   // já saiu: desmarca
+                    if (cb.getText().toString().indexOf('✅') < 0) cb.setText(cb.getText() + "\n✅ já postada (manual ou automático)");
+                } else {
+                    if (cb.isChecked()) faltam.add(nome);
+                    if (it[0].equals(parou)) nParou = nome;
+                }
+            }
+            resumoTxt = montarResumo(feitas, nParou, faltam);
+            mk.setLength(0);
+            for (CheckBox c : marcas) mk.append(c.isChecked() ? '1' : '0');
+            resumoChave = lista.size() + "|" + ja.size() + "|" + parou + "|" + mk;
+            return resumoTxt;
+        } catch (Exception e) { return ""; }
+    }
+
+    static String montarResumo(List<String> feitas, String parou, List<String> faltam) {
+        return "\n\n✅ Já postadas hoje (" + feitas.size() + "): " + (feitas.isEmpty() ? "nenhuma" : "Nº " + android.text.TextUtils.join(", ", feitas))
+                + (parou.isEmpty() ? "" : "\n\n⛔ Parou no Nº " + parou + " (essa NÃO foi postada)")
+                + "\n\n⏳ Marcadas que faltam (" + faltam.size() + "): " + (faltam.isEmpty() ? "nenhuma" : "Nº " + android.text.TextUtils.join(", ", faltam));
     }
 
     @Override protected void onDestroy() { ui.removeCallbacksAndMessages(null); super.onDestroy(); }
@@ -249,7 +291,7 @@ public class Fila extends Activity {
         if (Postador.eu.rodando) { tvLista.setText("Já está rodando."); return; }
         List<String[]> fila = new ArrayList<>();
         for (int i = 0; i < marcas.size(); i++)
-            if (marcas.get(i).isChecked()) fila.add(new String[]{lista.get(i)[0], lista.get(i)[1]});
+            if (marcas.get(i).isChecked()) fila.add(new String[]{lista.get(i)[0], lista.get(i)[1], lista.get(i)[2]});
         if (fila.isEmpty()) { tvLista.setText("Marque pelo menos um template."); return; }
         Postador.prefs(this).edit().putInt("limite", num(etLimite, 30, 1, 300)).apply();
         Postador.eu.iniciar(fila);

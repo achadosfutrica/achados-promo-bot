@@ -134,6 +134,9 @@ public class Postador extends AccessibilityService {
         if (rodando) return;
         itens.clear();
         Set<String> vistos = new HashSet<>();
+        nums.clear();
+        for (String[] it : lista) if (it.length > 2 && !it[2].isEmpty()) nums.put(it[0], it[2]);   // 1.43: para falar o Nº em vez do código
+        prefs(this).edit().remove("parou_id").remove("parou_dia").apply();
         for (String[] it : lista) if (vistos.add(chaveLink(it[1]))) itens.add(it);   // 1.22: link repetido na fila entra 1 vez só
         idx = 0;
         feitosNaRodada = 0;
@@ -147,15 +150,50 @@ public class Postador extends AccessibilityService {
 
     void parar(String motivo) {
         boolean estava = rodando;
+        String original = motivo;
+        if (estava) motivo += ondeParou(motivo);
         rodando = false;
         geracao++;
         h.removeCallbacksAndMessages(null);
         status(motivo);
-        if (estava) toast(motivo);
-        if (estava && motivo.startsWith("Passo")) { try { enviarDiagnostico(motivo); } catch (Exception ignored) { } }
+        if (estava) toast(comNumero(motivo, nums));
+        if (estava && original.startsWith("Passo")) { try { enviarDiagnostico(original); } catch (Exception ignored) { } }
+    }
+
+    // ---------- 1.43: o app fala o Nº da arte e guarda onde parou ----------
+    final java.util.Map<String, String> nums = new java.util.HashMap<>();
+
+    static String comNumero(String s, java.util.Map<String, String> nums) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\bP\\d{3,12}\\b").matcher(s);
+        StringBuffer b = new StringBuffer();
+        while (m.find()) {
+            String n = nums.get(m.group());
+            m.appendReplacement(b, java.util.regex.Matcher.quoteReplacement(n == null ? m.group() : "Nº " + n));
+        }
+        m.appendTail(b);
+        return b.toString();
+    }
+
+    /** guarda a arte em que a fila parou (só se ela ainda não foi postada) e diz se outro app estava na frente */
+    String ondeParou(String motivo) {
+        try {
+            if (motivo.startsWith("Fila concluída") || idx >= itens.size()) return "";
+            String id = itens.get(idx)[0];
+            if (!postados(this).contains(id)) prefs(this).edit().putString("parou_id", id).putString("parou_dia", hoje()).apply();
+            if (!motivo.startsWith("Passo")) return "";
+            AccessibilityNodeInfo r = raiz();
+            String pk = r == null || r.getPackageName() == null ? "" : r.getPackageName().toString();
+            if (pk.isEmpty() || IG.equals(pk)) return "";
+            String nome = pk;
+            if (pk.startsWith("com.whatsapp")) nome = "WhatsApp";
+            else if (pk.startsWith("org.telegram")) nome = "Telegram";
+            else if (pk.contains("dialer") || pk.contains("incallui")) nome = "telefone (ligação)";
+            return "\nMotivo: outro app estava na frente do Instagram: " + nome + ".";
+        } catch (Exception e) { return ""; }
     }
 
     void status(String s) {
+        s = comNumero(s, nums);
         String hr = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
         status = hr + " · " + s;
     }
