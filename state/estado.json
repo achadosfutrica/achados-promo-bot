@@ -1563,13 +1563,61 @@
   ]
  },
  "cmd_ultimo": 2387834,
- "contagem_dia": 231,
+ "contagem_dia": 236,
  "cupom_min": {
   "100OFFPRAVOCE": {
    "min": 1000.0,
    "t": 1798624872.4562285,
    "tipo": "fixed",
    "valor": 100.0
+  },
+  "11AE01": {
+   "min": 100.0,
+   "t": 1798751887.2311263,
+   "tipo": "fixed",
+   "valor": 12.0
+  },
+  "11AE02": {
+   "min": 160.0,
+   "t": 1798751887.231158,
+   "tipo": "fixed",
+   "valor": 20.0
+  },
+  "11AE03": {
+   "min": 285.0,
+   "t": 1798751887.231166,
+   "tipo": "fixed",
+   "valor": 35.0
+  },
+  "11AE04": {
+   "min": 760.0,
+   "t": 1798751887.2311714,
+   "tipo": "fixed",
+   "valor": 96.0
+  },
+  "11AE05": {
+   "min": 1400.0,
+   "t": 1798751887.2311766,
+   "tipo": "fixed",
+   "valor": 175.0
+  },
+  "11AE06": {
+   "min": 2100.0,
+   "t": 1798751887.2311811,
+   "tipo": "fixed",
+   "valor": 260.0
+  },
+  "11AE07": {
+   "min": 2800.0,
+   "t": 1798751887.2311852,
+   "tipo": "fixed",
+   "valor": 345.0
+  },
+  "11AE08": {
+   "min": 4100.0,
+   "t": 1798751887.2311893,
+   "tipo": "fixed",
+   "valor": 460.0
   },
   "1MELIW": {
    "min": 159.0,
@@ -3234,6 +3282,10 @@
    "r": "cad_verificado",
    "t": 1798750168
   },
+  "cad:eletrodicasgb:33947": {
+   "r": "cad_verificado",
+   "t": 1798751352
+  },
   "cad:fumotom:59927": {
    "r": "cad_verificado",
    "t": 1798747153
@@ -3493,6 +3545,10 @@
   "cad:gatunopromos:145162": {
    "r": "cad_verificado",
    "t": 1798749340
+  },
+  "cad:gatunopromos:145163": {
+   "r": "cad_verificado",
+   "t": 1798751352
   },
   "cad:iuriindica:130145": {
    "r": "cad_verificado",
@@ -3949,6 +4005,18 @@
   "cad:pechinchou:249319": {
    "r": "cad_verificado",
    "t": 1798750452
+  },
+  "cad:pechinchou:249320": {
+   "r": "cad_verificado",
+   "t": 1798751352
+  },
+  "cad:pechinchou:249321": {
+   "r": "cad_verificado",
+   "t": 1798751352
+  },
+  "cad:pechinchou:249322": {
+   "r": "cad_verificado",
+   "t": 1798751352
   },
   "cad:pincei:385542": {
    "r": "cad_verificado",
@@ -5158,6 +5226,30 @@
    "r": "cad_verificado",
    "t": 1798750168
   },
+  "cad:promosdaluh:344039": {
+   "r": "cad_verificado",
+   "t": 1798751352
+  },
+  "cad:promosdaluh:344040": {
+   "r": "cad_verificado",
+   "t": 1798751352
+  },
+  "cad:promosdaluh:344041": {
+   "r": "cad_verificado",
+   "t": 1798751352
+  },
+  "cad:promosdaluh:344042": {
+   "r": "cad_verificado",
+   "t": 1798751352
+  },
+  "cad:promosdaluh:344043": {
+   "r": "cad_verificado",
+   "t": 1798751352
+  },
+  "cad:promosdaluh:344044": {
+   "r": "cad_verificado",
+   "t": 1798751352
+  },
   "cad:promotom:117806": {
    "r": "cad_verificado",
    "t": 1798747153
@@ -5458,6 +5550,10 @@
    "r": "gerado",
    "t": 1798748664
   },
+  "link:https://meli.la/1EPfkmv": {
+   "r": "gerado",
+   "t": 1798751068
+  },
   "link:https://meli.la/1M4gfxL": {
    "r": "gerado",
    "t": 1798738191
@@ -5522,6 +5618,10 @@
    "r": "falha",
    "t": 1798746459
   },
+  "link:https://meli.la/2dM4kxo": {
+   "r": "gerado",
+   "t": 1798751123
+  },
   "link:https://meli.la/2jDAnKW": {
    "r": "gerado",
    "t": 1798737369
@@ -5533,6 +5633,10 @@
   "link:https://meli.la/2kPRL7U": {
    "r": "duplicado",
    "t": 1798742790
+  },
+  "link:https://meli.la/2kZ2FMx": {
+   "r": "gerado",
+   "t": 1798751177
   },
   "link:https://meli.la/2qc5TN4": {
    "r": "gerado",
@@ -5589,6 +5693,10 @@
   "link:https://s.shopee.com.br/7AgKbgzHvl": {
    "r": "falha",
    "t": 1798747872
+  },
+  "link:https://shopee.com.br/KIT-3-Baby-Tee-Feminina-Blusa-Slim-Fit-Manga-Curta-Blusa-de-Compress%C3%A3o-i.283972864.22297711029?extraParams=%7B%22display_model_id%22%3A179710212317%2C%22model_selection_logic%22%3A3%7D&gads_t_sig=gqRjZGVrxHCFomtpsTE0MjUxOnRzc19zZGtfa2V5omt20QACpGFsZ2_SAAAAZKNkZWvAomN0xEAAAAAM9dEZZVNpxvXrUGcjVO0WjIEexM2sPjeldRS8DhBpKG9Yt8Isgf37ekYL6mXKyIJOOzMH5Y3ZCSDcgNH5qmNpcGhlcnRleHTE0AAAAAwEmUrj3bJvqKIW_u9bzqKxadUcsaOF8tq4MoACaNFVBx9h2yO-lt37OQRJQE_iyUKgBc3KB-ddtsZ6PaMZChcofLsjaH-TF50kX66cGZve883drQlm1kL4BPjq1IaPqGsOQE6Pq2gRxZxpDOWqpcYHfyjxg-EfggDZLojkmIjtTUtz69mXlMtCKtrC7rrVfcatHk4KjNueVuVtKIU7rCbwIZBOcHRqrP0y9c0WnO_VQWh6wuIo9jcU2TMHb8sTqtN3e6ZtdhjBI1qidck&image_ids=br-11134207-7r98o-m0ygzazquqf427&mmp_pid=an_18349640001&uls_trackid=57gm93uo01bo&utm_campaign=id_7f4b6a6ea48b985a&utm_content=achadosporluh----&utm_medium=affiliates&utm_source=an_18349640001&utm_term=g3x6qjkaafkb": {
+   "r": "gerado",
+   "t": 1798751304
   },
   "link:https://shopee.com.br/opaanlp/1003763592/58220608028?__mobile__=1&exp_group=rollout&gads_t_sig=gqRjZGVrxHCFomtpsTE0MjUxOnRzc19zZGtfa2V5omt20QACpGFsZ2_SAAAAZKNkZWvAomN0xEAAAAAM9dEZZVNpxvXrUGcjVO0WjIEexM2sPjeldRS8DhBpKG9Yt8Isgf37ekYL6mXKyIJOOzMH5Y3ZCSDcgNH5qmNpcGhlcnRleHTEmQAAAAwB0ZKqjLd0fn9wdFE-FHHQxQPckWcdbx-nToJG-AL5ccZtWKwbTMsU03lBqVToSig9DiZDhUnr7VactpgPYb1ZhtUsm-yf8OSr1ZD-HCGOErmxGrWGywcHcv__RnzieT3LUiFRefSzwMcB_Up_u-5KaBZrDFG_hKHyz1wfUlTzuBcc5IEyhxG1rcC4pdjuUmd4DgGMpg&mmp_pid=an_18376710595&uls_trackid=57glj35l00bo&utm_campaign=id_8fad9fc8e410a60d&utm_content=jonathanpincei----&utm_medium=affiliates&utm_source=an_18376710595&utm_term=g3wos8okx8xw": {
    "r": "gerado",
@@ -5853,6 +5961,10 @@
   "link:https://www.amazon.com.br/dp/B0DBJVQSWG": {
    "r": "gerado",
    "t": 1798736284
+  },
+  "link:https://www.amazon.com.br/dp/B0DFDM2YW8": {
+   "r": "gerado",
+   "t": 1798751229
   },
   "link:https://www.amazon.com.br/dp/B0DRLMQCXD": {
    "r": "gerado",
@@ -6317,6 +6429,18 @@
   "pechinchou:249319": {
    "r": "duplicado",
    "t": 1798750427
+  },
+  "pechinchou:249320": {
+   "r": "pulado:repetido",
+   "t": 1798751352
+  },
+  "pechinchou:249321": {
+   "r": "pulado:loja desconhecida",
+   "t": 1798751330
+  },
+  "pechinchou:249322": {
+   "r": "pulado:loja desconhecida",
+   "t": 1798751352
   },
   "perfumepromo:10930": {
    "r": "pulado:atrasado na fila",
@@ -7178,6 +7302,30 @@
    "r": "falha",
    "t": 1798750040
   },
+  "promosdaluh:344039": {
+   "r": "gerado",
+   "t": 1798751068
+  },
+  "promosdaluh:344040": {
+   "r": "pulado:repetido",
+   "t": 1798751070
+  },
+  "promosdaluh:344041": {
+   "r": "gerado",
+   "t": 1798751123
+  },
+  "promosdaluh:344042": {
+   "r": "gerado",
+   "t": 1798751177
+  },
+  "promosdaluh:344043": {
+   "r": "gerado",
+   "t": 1798751229
+  },
+  "promosdaluh:344044": {
+   "r": "gerado",
+   "t": 1798751304
+  },
   "promotom:117806": {
    "r": "pulado:loja desconhecida",
    "t": 1798745317
@@ -7204,7 +7352,7 @@
   "resumo": true,
   "trava": true
  },
- "link_destravar": "https://www.amazon.com.br/dp/B0HMX2V3DG",
+ "link_destravar": "https://shopee.com.br/KIT-3-Baby-Tee-Feminina-Blusa-Slim-Fit-Manga-Curta-Blusa-de-Compress%C3%A3o-i.283972864.22297711029?extraParams=%7B%22display_model_id%22%3A179710212317%2C%22model_selection_logic%22%3A3%7D&gads_t_sig=gqRjZGVrxHCFomtpsTE0MjUxOnRzc19zZGtfa2V5omt20QACpGFsZ2_SAAAAZKNkZWvAomN0xEAAAAAM9dEZZVNpxvXrUGcjVO0WjIEexM2sPjeldRS8DhBpKG9Yt8Isgf37ekYL6mXKyIJOOzMH5Y3ZCSDcgNH5qmNpcGhlcnRleHTE0AAAAAwEmUrj3bJvqKIW_u9bzqKxadUcsaOF8tq4MoACaNFVBx9h2yO-lt37OQRJQE_iyUKgBc3KB-ddtsZ6PaMZChcofLsjaH-TF50kX66cGZve883drQlm1kL4BPjq1IaPqGsOQE6Pq2gRxZxpDOWqpcYHfyjxg-EfggDZLojkmIjtTUtz69mXlMtCKtrC7rrVfcatHk4KjNueVuVtKIU7rCbwIZBOcHRqrP0y9c0WnO_VQWh6wuIo9jcU2TMHb8sTqtN3e6ZtdhjBI1qidck&image_ids=br-11134207-7r98o-m0ygzazquqf427&mmp_pid=an_18349640001&uls_trackid=57gm93uo01bo&utm_campaign=id_7f4b6a6ea48b985a&utm_content=achadosporluh----&utm_medium=affiliates&utm_source=an_18349640001&utm_term=g3x6qjkaafkb",
  "perfil": {
   "faixas": [
    814,
@@ -15953,6 +16101,83 @@
     "oster",
     "preto"
    ]
+  },
+  {
+   "ids": [],
+   "p": 165.88,
+   "t": 1798751004,
+   "w": [
+    "15ml",
+    "antioleosidade",
+    "c12",
+    "facial",
+    "posay",
+    "pure",
+    "roche",
+    "serum",
+    "vitamin",
+    "vitamina"
+   ]
+  },
+  {
+   "ids": [],
+   "p": 249.99,
+   "t": 1798751071,
+   "w": [
+    "corrida",
+    "feminino",
+    "lite",
+    "puma",
+    "skyrocket",
+    "tenis"
+   ]
+  },
+  {
+   "ids": [],
+   "p": 188.41,
+   "t": 1798751124,
+   "w": [
+    "30ml",
+    "antirrugas",
+    "colageno",
+    "estimulador",
+    "liftactiv",
+    "serum",
+    "specialist",
+    "vichy"
+   ]
+  },
+  {
+   "ids": [
+    "B0DFDM2YW8"
+   ],
+   "p": 75.0,
+   "t": 1798751181,
+   "w": [
+    "50ml",
+    "edp",
+    "island",
+    "nautica",
+    "rose"
+   ]
+  },
+  {
+   "ids": [
+    "283972864-22297711029"
+   ],
+   "p": 42.3,
+   "t": 1798751232,
+   "w": [
+    "baby",
+    "blusa",
+    "compressao",
+    "curta",
+    "feminina",
+    "fit",
+    "manga",
+    "slim",
+    "tee"
+   ]
   }
  ],
  "precos_avisados": {
@@ -16885,15 +17110,15 @@
  },
  "tpl_ultimo": 2032135,
  "ult_aviso_awin": 1796785176.9496832,
- "ult_ciclo": 1798750452.7313755,
+ "ult_ciclo": 1798751352.5020723,
  "ultimo_id": {
   "apromodaluh": 164640,
   "cadonly:babypromokids": 74274,
   "cadonly:cacadoresofertas": 81444,
   "cadonly:camisasechuteirasofertas": 21235,
   "cadonly:ctofertaseletroetv": 24577,
-  "cadonly:eletrodicasgb": 33946,
-  "cadonly:gatunopromos": 145162,
+  "cadonly:eletrodicasgb": 33947,
+  "cadonly:gatunopromos": 145163,
   "cadonly:gtofertas": 200952,
   "cadonly:homemcheiroso": 6089,
   "cadonly:lapromotion": 123811,
@@ -16912,10 +17137,10 @@
   "fumotom": 59934,
   "iuriindica": 130149,
   "juaocupons": 29451,
-  "pechinchou": 249319,
+  "pechinchou": 249322,
   "perfumepromo": 10932,
   "pincei": 385656,
-  "promosdaluh": 344038,
+  "promosdaluh": 344044,
   "promotom": 117807,
   "teniscertocupons": 67534,
   "teste": 1795214930
