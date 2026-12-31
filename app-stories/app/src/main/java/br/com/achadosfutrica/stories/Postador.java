@@ -81,6 +81,11 @@ public class Postador extends AccessibilityService {
                 if (t.contains("descart") || t.contains("discard")) descarteEm = System.currentTimeMillis();
             } catch (Exception ignored) { }
         }
+        if (!rodando && IG.equals(pk) && !vendoEditor && (e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                || e.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)) {
+            vendoEditor = true;                      // 1.44: no máximo 1 olhada a cada 0,9 s
+            hEditor.postDelayed(this::olharEditor, 900);
+        }
         if (!rodando) return;
         // checagem rápida de avisos de bloqueio/erro a cada mudança de tela do Instagram
         try {
@@ -151,12 +156,17 @@ public class Postador extends AccessibilityService {
     void parar(String motivo) {
         boolean estava = rodando;
         String original = motivo;
-        if (estava) motivo += ondeParou(motivo);
+        final String nova = novaDepois;   // 1.44: estava publicando a arte anterior para depois abrir esta
+        novaDepois = null;
+        if (estava && nova == null) motivo += ondeParou(motivo);
         rodando = false;
         geracao++;
         h.removeCallbacksAndMessages(null);
         status(motivo);
-        if (estava) toast(comNumero(motivo, nums));
+        if (estava && nova != null) {
+            desmarcar(nova);                         // a nova não chegou a abrir
+            toast("não consegui publicar sozinho o story anterior, que ficou aberto. Toque em \"Seus stories\" e depois abra o novo de novo.");
+        } else if (estava) toast(comNumero(motivo, nums));
         if (estava && original.startsWith("Passo")) { try { enviarDiagnostico(original); } catch (Exception ignored) { } }
     }
 
@@ -656,9 +666,11 @@ public class Postador extends AccessibilityService {
 
     void passoPublicar(int tent) {
         status(atualId + " · passo 8: publicando");
-        AccessibilityNodeInfo s = achar(raiz(), new String[]{"Seus stories", "Seu story", "Your story"}, false);
+        // 1.44: publicando a anterior, só vale o botão do EDITOR ("Seu story" também existe no início do Instagram)
+        AccessibilityNodeInfo s = achar(raiz(), novaDepois != null ? new String[]{"Seus stories"} : new String[]{"Seus stories", "Seu story", "Your story"}, false);
         // 1.37: enquanto a figurinha termina de descer o Instagram esconde a barra de baixo -> espera até ~8 s
         if (s == null && tent < 20) { depois(400, () -> passoPublicar(tent + 1)); return; }
+        if (s == null && novaDepois != null && temTexto(raiz(), "Perfil")) { fimAnterior(); return; }   // você mesmo já publicou: só abre a nova
         if (s == null) { parar("Passo 8 (" + atualId + "): não achei \"Seus stories\". Fila parada."); return; }
         clicar(s);
         // editor fecha → conta como postado → espera o envio (Instagram mostra o anel no avatar) antes do próximo
@@ -666,6 +678,7 @@ public class Postador extends AccessibilityService {
                 () -> {
                     marcarPostado(atualId);
                     marcarLink(this, atualLink);
+                    if (novaDepois != null) { fimAnterior(); return; }   // 1.44
                     feitosNaRodada++;
                     idx++;
                     long envio = faixa(5000, 8000);
@@ -693,7 +706,7 @@ public class Postador extends AccessibilityService {
         if (s.size() > 3000) s.clear();
         String d = hoje();
         int n = d.equals(p.getString("dia", "")) ? p.getInt("feitos", 0) : 0;
-        p.edit().putStringSet("postados", s).putString("dia", d).putInt("feitos", n + 1).putString("ultimo", id)
+        p.edit().putStringSet("postados", s).putString("dia", d).putInt("feitos", n + (novaDepois != null ? 0 : 1)).putString("ultimo", id)
                 .putString("horas", (d.equals(p.getString("horas_dia", "")) ? p.getString("horas", "") : "")
                         + id + "=" + new SimpleDateFormat("HH:mm", Locale.US).format(new Date()) + ",").putString("horas_dia", d).apply();
     }
@@ -720,7 +733,7 @@ public class Postador extends AccessibilityService {
 
     /** O app mandou a arte "id" sem fechar o Instagram. Se o Instagram recusar porque ainda está enviando o story
      *  anterior ("Descarte a mídia existente…"), espera e manda de novo (sem fechar). Até 40 s; depois abre "forcar". */
-    void vigiarEnvioAnterior(String id, Uri forcar) {
+    void vigiarEnvioAnterior(String id, String anterior, Uri forcar) {
         hEnvio.removeCallbacksAndMessages(null);
         envioId = id;
         final long ini = System.currentTimeMillis(), fim = ini + 40000;
@@ -728,13 +741,42 @@ public class Postador extends AccessibilityService {
             long ultimoEnvio = ini, editorDesde = 0;
             boolean avisou = false;
             int reenvios = 0;
+            // 1.44: o editor que apareceu é o da arte ANTERIOR (não enviada) ou o da nova?
+            boolean comparar = !anterior.isEmpty() && android.os.Build.VERSION.SDK_INT >= 30, comparando = false;
+            int vezesAnterior = 0, naoSei = 0;
+            long comparadoEm = 0, vistoDesde = 0;
+            void resposta(int q) {
+                comparando = false;
+                comparadoEm = System.currentTimeMillis();
+                if (!id.equals(envioId) || rodando) return;
+                if (q == ArteTela.ANTERIOR) {
+                    naoSei = 0;
+                    if (++vezesAnterior >= 2) { envioId = ""; publicarAnterior(anterior, id, forcar); }   // viu 2 vezes: é ela mesmo
+                } else if (q == ArteTela.NOVA) envioId = "";      // a nova abriu: nada a fazer
+                else {
+                    vezesAnterior = 0;
+                    if (++naoSei >= 4) { comparar = false; editorDesde = 0; enviarInfo("nao reconheci a arte no editor (" + distVista + ") ant=" + anterior + " nova=" + id); }
+                }
+            }
             @Override public void run() {
                 if (!id.equals(envioId) || rodando) return;
+                if (trocandoConta) { envioId = ""; return; }   // conta errada: a troca reabre a arte nova
                 long ag = System.currentTimeMillis();
                 AccessibilityNodeInfo r = raiz();
                 boolean ig = r != null && IG.contentEquals(r.getPackageName() == null ? "" : r.getPackageName());
                 boolean recusou = (ag - descarteEm < 3500) || (ig && achar(r, DESCARTE, false) != null);
-                boolean editor = ig && ag - descarteEm > 1500 && achar(r, new String[]{"Seus stories", "Adicione uma legenda", "Add a caption"}, false) != null;
+                boolean ed0 = ig && achar(r, new String[]{"Seus stories", "Adicione uma legenda", "Add a caption"}, false) != null;
+                if (comparar && ed0 && ag <= fim) {
+                    if (vistoDesde == 0) vistoDesde = ag;
+                    if (!comparando && !vigiando && ag - vistoDesde > 1200 && ag - comparadoEm > 1100) {
+                        comparando = true;
+                        qualArte(anterior, id, this::resposta);
+                    }
+                    hEnvio.postDelayed(this, 300);
+                    return;
+                }
+                if (!ed0) vistoDesde = 0;
+                boolean editor = ed0 && ag - descarteEm > 1500;
                 if (editor) {
                     if (editorDesde == 0) editorDesde = ag;
                     if (ag - editorDesde > 1500) { envioId = ""; return; }   // a arte nova abriu no editor
@@ -753,6 +795,156 @@ public class Postador extends AccessibilityService {
                 hEnvio.postDelayed(this, 300);
             }
         }, 1200);
+    }
+
+    // ---------- 1.44: story anterior ficou aberto no editor, sem enviar -> publica e depois abre o novo ----------
+    static final long PENDENTE_VALE = 6L * 3600000L;
+    static volatile boolean editorAberto = false;   // a última tela vista do Instagram era o editor do Stories
+    volatile boolean vendoEditor = false;
+    final Handler hEditor = new Handler(Looper.getMainLooper());
+    String novaDepois = null;
+    Uri forcarDepois = null;
+    String distVista = "";
+
+    void olharEditor() {
+        vendoEditor = false;
+        if (rodando) return;
+        try {
+            if (System.currentTimeMillis() - Main.abertaEm(this) > PENDENTE_VALE) { editorAberto = false; return; }
+            AccessibilityNodeInfo r = raiz();
+            if (r == null || !IG.contentEquals(r.getPackageName() == null ? "" : r.getPackageName())) return;   // saiu do Instagram: vale o que viu por último
+            if (temTexto(r, "Seus stories")) editorAberto = true;
+            else if (editorAberto && temTexto(r, "Perfil")) editorAberto = false;   // voltou ao início: enviou ou descartou
+        } catch (Exception ignored) { }
+    }
+
+    static boolean temTexto(AccessibilityNodeInfo r, String t) {
+        if (r == null) return false;
+        List<AccessibilityNodeInfo> l = r.findAccessibilityNodeInfosByText(t);
+        if (l != null) for (AccessibilityNodeInfo n : l) if (n != null && n.isVisibleToUser()) return true;
+        return false;
+    }
+
+    interface Qual { void r(int qual); }
+    volatile boolean figurinhaNaTela = false;
+
+    /** tira um print do editor e compara com os arquivos das duas artes (guardados pelo app) */
+    @android.annotation.SuppressLint("NewApi")
+    void qualArte(String anterior, String nova, Qual cb) {
+        distVista = "sem print";
+        final Rect a = areaArte();
+        try {
+            takeScreenshot(android.view.Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
+                @Override public void onSuccess(ScreenshotResult s) {
+                    new Thread(() -> {
+                        int q = ArteTela.NAO_SEI;
+                        boolean fig = false;
+                        try {
+                            android.hardware.HardwareBuffer hb = s.getHardwareBuffer();
+                            android.graphics.Bitmap bm = android.graphics.Bitmap.wrapHardwareBuffer(hb, s.getColorSpace());
+                            android.graphics.Bitmap c = bm.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
+                            hb.close();
+                            android.graphics.Bitmap b1 = arquivoArte(anterior), b2 = arquivoArte(nova);
+                            if (b1 == null || b2 == null) distVista = "sem arquivo: " + (b1 == null ? anterior : nova);
+                            else {
+                                int[] pt = pixels(c), p1 = pixels(b1), p2 = pixels(b2);
+                                // a arte ocupa a largura toda; se a proporção for diferente, fica centralizada na vertical
+                                float alt = a.width() * b1.getHeight() / (float) b1.getWidth(), topo = a.exactCenterY() - alt / 2;
+                                float[] st = ArteTela.assinatura(pt, c.getWidth(), c.getHeight(), a.left, topo, a.right, topo + alt);
+                                float[] s1 = ArteTela.assinatura(p1, b1.getWidth(), b1.getHeight(), 0, 0, b1.getWidth(), b1.getHeight());
+                                float[] s2 = ArteTela.assinatura(p2, b2.getWidth(), b2.getHeight(), 0, 0, b2.getWidth(), b2.getHeight());
+                                q = ArteTela.qual(st, s1, s2);
+                                float br = ArteTela.brancoNovo(pt, c.getWidth(), c.getHeight(), a.left, topo, a.right, topo + alt, p1, b1.getWidth(), b1.getHeight());
+                                fig = br > ArteTela.TEM_FIGURINHA;
+                                distVista = String.format(Locale.US, "ant %.1f nova %.1f branco %.3f area %s", ArteTela.distancia(st, s1), ArteTela.distancia(st, s2), br, a.toShortString());
+                            }
+                        } catch (Throwable e) { distVista = "erro " + e; }
+                        final int fq = q;
+                        figurinhaNaTela = fig;
+                        hEnvio.post(() -> cb.r(fq));
+                    }).start();
+                }
+                @Override public void onFailure(int code) { distVista = "print falhou " + code; hEnvio.post(() -> cb.r(ArteTela.NAO_SEI)); }
+            });
+        } catch (Exception e) { distVista = "print erro " + e; hEnvio.post(() -> cb.r(ArteTela.NAO_SEI)); }
+    }
+
+    static int[] pixels(android.graphics.Bitmap b) {
+        int[] p = new int[b.getWidth() * b.getHeight()];
+        b.getPixels(p, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight());
+        return p;
+    }
+
+    android.graphics.Bitmap arquivoArte(String id) {
+        for (String x : new String[]{".jpg", ".png"}) {
+            java.io.File f = new java.io.File(getCacheDir(), "story_" + id + x);
+            if (f.length() < 1000) continue;
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inSampleSize = 2;
+            return android.graphics.BitmapFactory.decodeFile(f.getPath(), o);
+        }
+        return null;
+    }
+
+    /** a arte anterior está NA TELA, no editor: usa os mesmos passos da fila para publicar só ela */
+    void publicarAnterior(String anterior, String nova, Uri forcar) {
+        if (rodando) return;
+        String[] m = Main.ler(new java.io.File(getCacheDir(), "story_" + anterior + ".txt")).split("\n", 2);
+        String link = m.length == 2 ? m[1].trim() : "";
+        boolean fig = figurinhaNaTela || figNo() != null;
+        if (!fig && link.isEmpty()) { enviarInfo("anterior sem figurinha e sem link: " + anterior); return; }
+        itens.clear();
+        itens.add(new String[]{anterior, link});
+        nums.clear();
+        idx = 0;
+        feitosNaRodada = 0;
+        diaInicio = hoje();
+        atualId = anterior;
+        atualLink = link;
+        novaDepois = nova;
+        forcarDepois = forcar;
+        rodando = true;
+        geracao++;
+        toastCurto("Stories Achados: publicando o story anterior, que ficou aberto. Já abro o novo…");
+        enviarInfo("publicando a anterior " + anterior + " antes de " + nova + " (" + distVista + ", figurinha " + fig + ")");
+        if (fig) passoPublicar(); else passoFigurinha();
+    }
+
+    /** a anterior foi publicada: abre a nova sem fechar o Instagram (ele ainda está enviando) */
+    void fimAnterior() {
+        final String nova = novaDepois, feita = atualId;
+        final Uri f = forcarDepois;
+        novaDepois = null;
+        rodando = false;
+        geracao++;
+        h.removeCallbacksAndMessages(null);
+        editorAberto = false;
+        status(feita + " publicada ✅ (estava aberta no Instagram). Abrindo " + nova + "…");
+        enviarInfo("anterior " + feita + " publicada; abrindo " + nova);
+        hEnvio.postDelayed(() -> {
+            if (rodando) return;
+            abrirLink(Uri.parse("achadosstory://" + nova + "?fila=1"));
+            vigiarEnvioAnterior(nova, "", f);
+        }, 3500);
+    }
+
+    void desmarcar(String id) {
+        Set<String> s = postados(this);
+        if (s.remove(id)) prefs(this).edit().putStringSet("postados", s).apply();
+    }
+
+    /** registro curto (só texto, sem print) para conferir de fora se o recurso funcionou */
+    void enviarInfo(String msg) {
+        final String t = "1.44 " + new SimpleDateFormat("dd/MM HH:mm:ss", Locale.US).format(new Date()) + " | " + msg;
+        new Thread(() -> {
+            java.net.HttpURLConnection c = null;
+            try {
+                c = (java.net.HttpURLConnection) new java.net.URL(Main.BASE + "/diag?n=pend&k=" + MlCupom.K).openConnection();
+                c.setDoOutput(true); c.setRequestMethod("POST"); c.setConnectTimeout(8000); c.setReadTimeout(10000);
+                c.getOutputStream().write(t.getBytes("UTF-8"));
+                c.getResponseCode();
+            } catch (Exception ignored) { } finally { if (c != null) c.disconnect(); }
+        }).start();
     }
 
     // ---------- avisos que param tudo ----------

@@ -34,6 +34,12 @@ import java.net.URLDecoder;
 import java.util.List;
 
 /**
+ * Stories Achados 1.44 (31/12)
+ *  - Story anterior ABERTO e não enviado (vídeo 31/12 10:46): ao tocar em "Postar no Stories" de outra arte, o
+ *    Instagram voltava para o editor da anterior e ficava parado (o app achava que era a nova). Agora o app olha a
+ *    tela, reconhece qual arte está ali, publica a ANTERIOR (põe a figurinha de link se faltar) e depois abre a NOVA.
+ *    Nunca reabre a anterior: só publica se ela estiver na tela (a 1.40/1.41 repostavam o que já tinha saído).
+ *
  * Stories Achados 1.42 (24/12)
  *  - Story anterior ainda ENVIANDO quando você toca em "Postar no Stories" de outra arte: o app fechava o
  *    Instagram (para limpar o editor antigo) e isso matava o envio do story anterior; ou o Instagram dizia
@@ -200,14 +206,19 @@ public class Main extends Activity {
         if (dado != null && "1".equals(dado.getQueryParameter("conta"))) fechar = false;
         // 1.42: a arte anterior do botão foi aberta há pouco (pode estar ENVIANDO): não fecha o Instagram, senão o envio morre.
         // O serviço vigia: se o Instagram disser "Descarte a mídia existente", espera e manda de novo sozinho.
+        // 1.44: ou o editor do Instagram ficou aberto com uma arte ainda não enviada (até 6 h) -> publica essa antes
         boolean esperarEnvio = false;
-        if (fechar && !forcar && !daFila && !id.equals(ultimoManualId()) && System.currentTimeMillis() - ultimoManualEm() < 5 * 60000L
+        final String anterior = abertaId().isEmpty() ? ultimoManualId() : abertaId();
+        boolean recente = !id.equals(ultimoManualId()) && System.currentTimeMillis() - ultimoManualEm() < 5 * 60000L;
+        boolean pendente = !anterior.isEmpty() && !id.equals(anterior) && Postador.editorAberto && System.currentTimeMillis() - abertaEm(this) < Postador.PENDENTE_VALE;
+        if (fechar && !forcar && !daFila && (recente || pendente)
                 && Postador.eu != null && !Postador.eu.rodando && dado != null) {
             fechar = false;
             esperarEnvio = true;
         }
         if (!daFila) marcarManualAgora(id);
-        if (esperarEnvio) Postador.eu.vigiarEnvioAnterior(id, dado.buildUpon().appendQueryParameter("forcar", "1").build());
+        marcarAberta(id);
+        if (esperarEnvio) Postador.eu.vigiarEnvioAnterior(id, id.equals(anterior) ? "" : anterior, dado.buildUpon().appendQueryParameter("forcar", "1").build());
         try {
             android.content.SharedPreferences sp = getSharedPreferences("envio", MODE_PRIVATE);
             synchronized (Main.class) {
@@ -219,6 +230,7 @@ public class Main extends Activity {
         if (fechar) {
             try { ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).killBackgroundProcesses(IG); } catch (Exception ignored) { }
             mortoEm = System.currentTimeMillis();
+            Postador.editorAberto = false;
         } else {
             mortoEm = 0;   // não espera nada
         }
@@ -264,6 +276,13 @@ public class Main extends Activity {
         android.content.SharedPreferences sp = getSharedPreferences("envio", MODE_PRIVATE);
         if (id.equals(sp.getString("manualId", "")) && System.currentTimeMillis() - sp.getLong("manualEm", 0) < 15000) return;   // entrega repetida do mesmo toque
         sp.edit().putString("manualId", id).putLong("manualEm", System.currentTimeMillis()).apply();
+    }
+
+    // 1.44: última arte mandada ao editor do Instagram (pelo botão ou pela fila)
+    String abertaId() { return getSharedPreferences("envio", MODE_PRIVATE).getString("abertaId", ""); }
+    static long abertaEm(android.content.Context c) { return c.getSharedPreferences("envio", MODE_PRIVATE).getLong("abertaEm", 0); }
+    void marcarAberta(String id) {
+        getSharedPreferences("envio", MODE_PRIVATE).edit().putString("abertaId", id).putLong("abertaEm", System.currentTimeMillis()).apply();
     }
 
     interface AoLink { void link(String l); }
