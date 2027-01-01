@@ -299,10 +299,15 @@ const cifradas = new Map();
 // 29/12: tipo que o WhatsApp declara no envelope. Serve so para mensagem que NAO abriu: reacao e voto de membro
 // tambem chegam fechados e nao sao golpe.
 const tiposEnvelope = new Map();
+// 01/01: o WhatsApp marca com decrypt-fail=hide o que nao aparece na conversa (ex.: a etiqueta de membro que o celular manda
+// sozinho ao entrar). Um golpista com programa adulterado poderia usar a mesma marca: por isso a protecao continua igual, so o aviso muda.
+const ocultas = new Set();
 function anotarTipo(node) {
   const a = (node && node.attrs) || {};
   if (!a.id || !String(a.from || '').endsWith('@g.us')) return;
   const filhos = Array.isArray(node.content) ? node.content : [];
+  const encs = filhos.filter(c => c && c.tag === 'enc');
+  if (encs.length && encs.every(c => (c.attrs || {})['decrypt-fail'] === 'hide')) marcar(ocultas, a.id);
   const voto = filhos.some(c => c && c.tag === 'meta' && c.attrs && c.attrs.polltype === 'vote');
   tiposEnvelope.set(a.id, a.type === 'reaction' ? 'reacao' : voto ? 'voto' : 'outro');
   if (tiposEnvelope.size > 3000) tiposEnvelope.delete(tiposEnvelope.keys().next().value);
@@ -539,6 +544,11 @@ async function agir(jid, lote, fila) {
   else res.push('⚠️ o numero admin nao e admin desse grupo: nao consegui agir');
 
   if (lote.every(x => x.so)) { // so precaucao: a pessoa fica no grupo, sem lista negra e sem alerta
+    // 01/01: aviso interno do WhatsApp que nao abriu: apagado em silencio. So avisa se a mesma pessoa repetir no grupo em 24 h ou se algo falhar
+    const interno = !res.some(r => r.startsWith('⚠️')) && new Set(lote.map(x => x.quem)).size === lote.length && lote.every(x => ocultas.has(x.msg.key.id));
+    const repetiu = lote.some(x => Date.now() - (diag.get('oculta' + jid + x.quem) || 0) < 24 * 3600000);
+    lote.forEach(x => diag.set('oculta' + jid + x.quem, Date.now())); salvarDiag();
+    if (interno && !repetiu) { log.info({ g: jid, de: lote.map(x => x.quem), ids: lote.map(x => x.msg.key.id) }, 'aviso interno de recem-chegado nao abriu: apagado por precaucao, sem alerta'); return; }
     const k = 'cifra' + lote[0].quem;
     if (Date.now() - (diag.get(k) || 0) > 24 * 3600000) { diag.set(k, Date.now()); salvarDiag();
       await avisar('🔎 Possivel golpe em ' + nomeG + ' de +' + [...new Set(lote.map(x => x.quem))].join(', +') + ' (acabou de entrar; mensagem que o WhatsApp nao deixou abrir).\n\n' + res.join('\n') +

@@ -36,6 +36,7 @@ const msg=(id,lid,m,x)=>Object.assign({key:{remoteJid:G,id,participant:lid+'@lid
 const vig=()=>W.socks.vigia.at(-1), adm=()=>W.socks.admin.at(-1); const envia=(...l)=>vig().ev.emit('messages.upsert',{messages:l,type:'notify'});
 const ops=k=>W.op.filter(o=>o[0]===k); const txt={extendedTextMessage:{text:'BUG clique'}}; const golpes=()=>tg.filter(x=>x.includes('GOLPE DETECTADO'));
 const env=(id,lid,type,o)=>vig().ws.emit('CB:message',{attrs:Object.assign({id,from:G,type,participant:lid+'@lid'},o||{}),content:[{tag:'enc',attrs:{type:'skmsg'}}]});
+const envH=(id,lid)=>vig().ws.emit('CB:message',{attrs:{id,from:G,type:'text',participant:lid+'@lid'},content:[{tag:'enc',attrs:{type:'skmsg','decrypt-fail':'hide'}}]});
 const G9='9@g.us', envAdm=(id,lid,g)=>adm().ws.emit('CB:message',{attrs:{id,from:g||G,type:'text',participant:lid+'@lid'},content:[{tag:'enc',attrs:{type:'skmsg'}}]});
 const vig2=()=>W.socks.vigia2.at(-1), envia2=(...l)=>vig2().ev.emit('messages.upsert',{messages:l,type:'notify'}), comum=l=>W.grupos[G].participants.find(p=>p.lid===l+'@lid').admin===null;
 const entra=()=>vig().ev.emit('group-participants.update',{id:G,action:'add',participants:['555@lid']}), agora=d=>Math.floor(Date.now()/1000)+(d||0);
@@ -87,6 +88,15 @@ const C={
  async soAdminViu(){adm().ev.emit('messages.upsert',{type:'notify',messages:[msg('A','555',txt)]});await zz(40000);assert.deepEqual(ops('delete').map(o=>[o[2],o[3],o[4]]),[['A','vigia',true]]);assert.equal(golpes().length,1);},
  async doisViram(){adm().ev.emit('messages.upsert',{type:'notify',messages:[msg('A','555',txt)]});envAdm('A','555');env('A','555','text');envia(msg('A','555',txt));await zz(60000);assert.equal(ops('delete').length,1);assert.equal(golpes().length,1);},
  async descartada(){vig().ev.emit('group-participants.update',{id:G,action:'add',participants:['555@lid']});env('A','555','text');await zz(90000);assert.deepEqual(ops('delete').map(o=>[o[2],o[3],o[4]]),[['A','vigia',true]]);assert.ok(W.grupos[G].participants.some(p=>p.lid==='555@lid'));assert.equal(golpes().length,0);},
+ // 01/01: aviso interno (decrypt-fail=hide) de quem acabou de entrar
+ async ocultaCalada(){entra();envH('A','555');envia(msg('A','555',null,{messageStubType:2}));await zz(120000);assert.deepEqual(ops('delete').map(o=>o[2]),['A']);assert.equal(ops('remove').length,0);assert.equal(tg.length,0,tg.join('|'));assert.ok(comum('777'));},
+ async ocultaPeloEnvelope(){entra();envH('A','555');await zz(120000);assert.equal(ops('delete').length,1);assert.equal(tg.length,0,tg.join('|'));},
+ async ocultaAbre(){entra();envH('A','555');envia(msg('A','555',null,{messageStubType:2}));await zz(8000);envia(msg('A','555',{protocolMessage:{type:30}}));await zz(120000);limpo();assert.equal(tg.length,0,tg.join('|'));},
+ async ocultaRepete(){entra();envH('A','555');await zz(120000);assert.equal(tg.length,0);envH('B','555');await zz(120000);assert.equal(ops('delete').length,2);assert.equal(tg.filter(x=>x.includes('Possivel golpe')).length,1,tg.join('|'));},
+ async ocultaGolpe(){entra();envH('A','555');envia(msg('A','555',txt));await zz(60000);assert.equal(ops('delete').length,1);assert.equal(golpes().length,1);assert.ok(!W.grupos[G].participants.some(p=>p.lid==='555@lid'));},
+ async ocultaGolpeTarde(){entra();envH('A','555');envia(msg('A','555',null,{messageStubType:2}));await zz(60000);assert.equal(tg.length,0);envia(msg('A','555',txt));await zz(60000);assert.equal(golpes().length,1);assert.ok(!W.grupos[G].participants.some(p=>p.lid==='555@lid'));},
+ async ocultaFalhou(){W.recusa={promote:9};entra();envH('A','555');await zz(120000);assert.equal(tg.filter(x=>x.includes('Possivel golpe')).length,1,tg.join('|'));},
+ async visivelAvisa(){entra();env('A','555','text');await zz(120000);assert.equal(ops('delete').length,1);assert.equal(tg.filter(x=>x.includes('Possivel golpe')).length,1,tg.join('|'));},
  async descartadaAntigo(){env('A','555','media');await zz(130000);assert.equal(ops('remove').length+ops('delete').length,0);assert.equal(tg.filter(x=>x.includes('Possivel golpe')).length,1);},
  async envelopeNormal(){env('A','555','text');envia(msg('A','555',txt));await zz(140000);assert.equal(ops('delete').length,1);assert.equal(golpes().length,1);assert.equal(tg.length,1+tg.filter(x=>x.includes('Vigia: removi')).length,tg.join('|'));},
  async envelopeInocente(){vig().ev.emit('group-participants.update',{id:G,action:'add',participants:['555@lid']});env('R','555','reaction');env('E','555','text',{edit:'7'});env('M','888','text');env('O','209856967528690','text');await zz(140000);assert.equal(ops('remove').length+ops('delete').length+ops('block').length,0);assert.equal(tg.length,0,tg.join('|'));},
